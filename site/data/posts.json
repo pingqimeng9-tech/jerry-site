@@ -1,6 +1,102 @@
 {
   "posts": [
     {
+      "id": "xmind_demo_20261203",
+      "slug": "xmind-demo",
+      "title": "XMind 预览：从想法到网站上线",
+      "category": "思维导图",
+      "date": "2026-12-03",
+      "excerpt": "这是线上思维导图功能预览。可拖动画布、缩放并全屏查看。",
+      "cover": "/images/posts/n01039abe-cover.png",
+      "thumb": "",
+      "tags": [
+        "XMind",
+        "思维导图",
+        "功能预览"
+      ],
+      "format": "xmind",
+      "xmindName": "从想法到网站上线",
+      "xmindData": {
+        "nodeData": {
+          "id": "demo-root",
+          "topic": "从想法到网站上线",
+          "children": [
+            {
+              "id": "demo-goal",
+              "topic": "明确目标",
+              "children": [
+                {
+                  "id": "demo-audience",
+                  "topic": "确定读者与需求",
+                  "children": []
+                },
+                {
+                  "id": "demo-scope",
+                  "topic": "定义首版范围",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "demo-structure",
+              "topic": "规划内容",
+              "children": [
+                {
+                  "id": "demo-pages",
+                  "topic": "首页、博客、文章页",
+                  "children": []
+                },
+                {
+                  "id": "demo-map",
+                  "topic": "整理导航与分类",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "demo-build",
+              "topic": "设计与实现",
+              "children": [
+                {
+                  "id": "demo-style",
+                  "topic": "视觉与交互",
+                  "children": []
+                },
+                {
+                  "id": "demo-code",
+                  "topic": "编辑器与内容管理",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "demo-publish",
+              "topic": "发布与迭代",
+              "children": [
+                {
+                  "id": "demo-test",
+                  "topic": "预览并检查",
+                  "children": []
+                },
+                {
+                  "id": "demo-improve",
+                  "topic": "收集反馈再改进",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        "direction": 2
+      },
+      "markdown": "",
+      "annotations": [],
+      "views": 0,
+      "status": "published",
+      "createdAt": "2026-12-03T13:00:00.000Z",
+      "updatedAt": "2026-12-03T13:00:00.000Z"
+    },
+    {
       "id": "随笔测试_mwiu9i17",
       "views": 0,
       "createdAt": "2026-11-16 05:44:27",

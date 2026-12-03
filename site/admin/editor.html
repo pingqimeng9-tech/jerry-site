@@ -6,10 +6,32 @@
 <title>Jerry CMS · 编辑器</title>
 <link rel="stylesheet" href="./admin.css">
 <link rel="stylesheet" href="/assets/video-embed.css">
+<link rel="stylesheet" href="/assets/xmind-viewer.css">
 <script src="/assets/video-embed.js"></script>
+<script src="/assets/xmind-viewer.js"></script>
 <script src="/admin/studio/cms-adapter.js"></script>
 <script src="/admin/admin-auth.js"></script>
 <script src="/assets/site-embed.js" defer></script>
+<style>
+  .editor-format-row{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  #toolbar[hidden],#body[hidden],#imgCtx[hidden]{display:none!important}
+  .editor-format-row label{font-size:12px;font-weight:700;color:var(--aqua)}
+  .editor-format-row select{max-width:220px;padding:8px 10px;border:1px solid var(--glass-border);border-radius:8px;background:#1a1730;color:#fff}
+  .xmind-editor[hidden]{display:none!important}
+  .xmind-drop{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;min-height:120px;padding:18px;border:1px dashed rgba(92,225,230,.5);border-radius:12px;background:rgba(92,225,230,.05);text-align:center}
+  .xmind-drop.dragover{background:rgba(92,225,230,.14);border-color:var(--aqua)}
+  .xmind-editor-actions{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+  #xmindStatus{font-size:12px;color:var(--muted)}
+  .pic-library-tools{display:flex;gap:8px;margin-bottom:12px}
+  .pic-library-tools input{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--glass-border);border-radius:9px;background:rgba(0,0,0,.2);color:#fff}
+  .pic-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;max-height:52vh;overflow:auto}
+  .pic-library-card{min-width:0;padding:6px;border:1px solid var(--glass-border);border-radius:10px;background:rgba(255,255,255,.04);color:#fff;text-align:left;cursor:pointer}
+  .pic-library-card:hover{border-color:var(--aqua);background:rgba(92,225,230,.08)}
+  .pic-library-card img{display:block;width:100%;height:100px;object-fit:cover;border-radius:6px;background:#111}
+  .pic-library-card span{display:block;overflow:hidden;margin-top:5px;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+  .pic-library-status{margin:8px 0;color:var(--muted);font-size:11px}
+  @media(max-width:640px){.editor-format-row{align-items:flex-start;flex-direction:column;gap:6px}}
+</style>
 </head>
 <body>
 <div class="editor-shell">
@@ -28,9 +50,30 @@
 
   <div class="editor-main">
     <section class="editor-section glass">
+      <div class="editor-format-row">
+        <label for="contentFormat">内容类型</label>
+        <select id="contentFormat">
+          <option value="markdown">文章文本 · Markdown</option>
+          <option value="xmind">思维导图 · XMind</option>
+        </select>
+        <span class="dim" style="font-size:11px">普通文章内容保持原有编辑方式</span>
+      </div>
       <input id="title" class="title-input" placeholder="文章大标题..." />
       <div class="toolbar" id="toolbar"></div>
       <div id="body" class="editor-body" contenteditable="true"></div>
+      <div id="xmindEditor" class="xmind-editor" hidden>
+        <div class="xmind-drop" id="xmindDrop">
+          <strong>🧠 新建或导入 XMind</strong>
+          <span class="dim" style="font-size:11px">新建空白图，或导入现有 .xmind；双击主题编辑，右键添加分支</span>
+          <div class="xmind-editor-actions">
+            <button type="button" class="btn primary" id="xmindNew">＋ 新建空白图</button>
+            <button type="button" class="btn ghost" id="xmindChoose">导入 .xmind</button>
+            <span id="xmindStatus">尚未上传 XMind 文件</span>
+          </div>
+          <input type="file" id="xmindFile" accept=".xmind,application/zip" hidden>
+        </div>
+        <div id="xmindEditorPreview" style="margin-top:14px"></div>
+      </div>
       <div class="img-ctx" id="imgCtx">
         <span class="dim mono" style="font-size:10px;align-self:center">宽度</span>
         <button data-w="25%">25%</button><button data-w="50%">50%</button>
@@ -125,10 +168,18 @@
       <button id="tabUrl" onclick="picTab('url')">外链</button>
       <button id="tabPkg" onclick="picTab('pkg')">网站包</button>
       <button id="tabAttach" onclick="picTab('attach')">附件</button>
+      <button id="tabLibrary" onclick="picTab('library')">已有图片</button>
     </div>
     <div id="picUploadBox">
       <div class="pic-drop" id="picDrop"><div class="big">📥</div><div>点击或拖拽图片到此处</div><div class="dim" style="font-size:11px">设置了图床传图床，未设置自动存 images/posts/（去设置页配置）</div></div>
       <input type="file" id="picFile" accept="image/*" style="display:none">
+    </div>
+    <div id="picLibraryBox" style="display:none">
+      <div class="pic-library-tools">
+        <input id="picLibrarySearch" type="search" placeholder="搜索网站已有图片">
+      </div>
+      <div class="pic-library-status" id="picLibraryStatus" role="status">打开图片库后加载素材</div>
+      <div class="pic-library-grid" id="picLibraryGrid"></div>
     </div>
     <div id="picVideoBox" style="display:none">
       <div class="pic-drop" id="videoDrop"><div class="big">🎬</div><div>点击或拖拽视频到此处</div><div class="dim" style="font-size:11px">mp4 / webm / mov · 上传到 videos/posts/</div></div>
@@ -164,8 +215,8 @@
 <script>
 const qs = new URLSearchParams(location.search);
 const searchId = (qs.get('id') || 'new');
-let doc = { id: searchId==='new' ? null : searchId, title:'', category:'', cover:'', excerpt:'', thumb:'', slug:'', date:'', tags:[], markdown:'', status:'draft' };
-const st = { dirty:false, imgTarget:'editor', lastUrl:'', colorMode:'text', deploying:false };
+let doc = { id: searchId==='new' ? null : searchId, title:'', category:'', cover:'', excerpt:'', thumb:'', slug:'', date:'', tags:[], markdown:'', format:'markdown', xmindUrl:'', xmindName:'', xmindData:null, status:'draft' };
+const st = { dirty:false, imgTarget:'editor', lastUrl:'', colorMode:'text', deploying:false, mediaImages:null };
 
 // ---------- 取色器 ----------
 const PRESETS = ['#000000','#FFFFFF','#5CE1E6','#B18CFF','#FF8CD9','#FF7A5C','#FFD166','#7CFFB2'];
@@ -772,15 +823,113 @@ function bodyRootChildren(root){
   return Array.prototype.slice.call(root.childNodes || []);
 }
 
+function isOnlineCms(){
+  return !!(window.JerryCmsAdapter && !window.JerryCmsAdapter.isLocal);
+}
+let xmindPreviewGeneration = 0;
+let xmindEditorInstance = null;
+function clearXmindEditor(){
+  xmindPreviewGeneration++;
+  xmindEditorInstance = null;
+  window.JerryXMind?.clear(document.getElementById('xmindEditorPreview'));
+}
+async function showXmindEditor(data){
+  const host=document.getElementById('xmindEditorPreview');
+  clearXmindEditor();
+  const generation=++xmindPreviewGeneration;
+  if(!data) return;
+  try{
+    const instance=await JerryXMind.renderData(data,host,{
+      editable:true,
+      title:'正在编辑思维导图',
+      onChange(updated){
+        if(generation!==xmindPreviewGeneration)return;
+        doc.xmindData=updated;
+        markDirty();
+      }
+    });
+    if(generation===xmindPreviewGeneration)xmindEditorInstance=instance;
+    else instance.dispose();
+  }catch(e){ toast('思维导图无法打开：'+e.message); }
+}
+function applyContentFormat(){
+  const isXmind = document.getElementById('contentFormat').value === 'xmind';
+  document.getElementById('toolbar').hidden = isXmind;
+  document.getElementById('body').hidden = isXmind;
+  document.getElementById('imgCtx').hidden = isXmind;
+  document.getElementById('xmindEditor').hidden = !isXmind;
+  if(isXmind && !doc.xmindUrl && !doc.xmindData && !document.getElementById('xmindStatus').textContent.includes('解析')){
+    document.getElementById('xmindStatus').textContent = '尚未上传 XMind 文件';
+  }
+  if(isXmind && doc.xmindData && !xmindEditorInstance) showXmindEditor(doc.xmindData);
+  setMode();
+}
+async function showXmindPreview(url, name){
+  const host = document.getElementById('xmindEditorPreview');
+  const generation = ++xmindPreviewGeneration;
+  if(!url){ window.JerryXMind?.clear(host); return; }
+  document.getElementById('xmindStatus').textContent = '正在加载并校验 XMind 文件…';
+  try{
+    await JerryXMind.renderUrl(url, host, { preview:true, title:name || doc.title });
+    if(generation === xmindPreviewGeneration){
+      document.getElementById('xmindStatus').textContent = '当前文件：' + (name || 'XMind 思维导图');
+    }
+  }catch(e){
+    if(generation === xmindPreviewGeneration){
+      document.getElementById('xmindStatus').textContent = '预览失败：' + e.message;
+      toast('XMind 预览失败：' + e.message);
+    }
+  }
+}
+async function chooseXmindFile(file){
+  if(!file) return;
+  if(!/\.xmind$/i.test(file.name)){ toast('请选择 .xmind 文件'); return; }
+  if(!file.size || file.size > 100 * 1024 * 1024){ toast('XMind 文件须大于 0 且不超过 100MB'); return; }
+  const status = document.getElementById('xmindStatus');
+  const button = document.getElementById('xmindChoose');
+  button.disabled = true;
+  document.getElementById('contentFormat').value = 'xmind';
+  doc.format = 'xmind';
+  applyContentFormat();
+  markDirty();
+  status.textContent = '正在导入第一张工作表…';
+  try{
+    const imported=await JerryXMind.importFile(file);
+    doc.xmindData=imported.data;
+    doc.xmindUrl='';
+    doc.xmindName = file.name;
+    doc.format = 'xmind';
+    await showXmindEditor(doc.xmindData);
+    status.textContent = `已导入：${file.name}${imported.sheetCount>1?'（仅导入第一张工作表）':''}。保存草稿或发布即可。`;
+    markDirty();
+  }catch(e){
+    status.textContent = '处理失败：' + e.message;
+    toast('XMind 处理失败：' + e.message);
+  }finally{
+    button.disabled = false;
+    document.getElementById('xmindFile').value = '';
+  }
+}
+function createXmind(){
+  doc.xmindUrl='';
+  doc.xmindName='';
+  doc.xmindData=JerryXMind.createData(document.getElementById('title').value.trim()||'中心主题');
+  doc.format='xmind';
+  document.getElementById('contentFormat').value='xmind';
+  applyContentFormat();
+  document.getElementById('xmindStatus').textContent='空白导图已创建，双击主题开始编辑';
+  markDirty();
+}
+
 // ---------- 加载 ----------
 async function load(){
-  if(searchId==='new'){ setMode(); return; }
+  if(searchId==='new'){ applyContentFormat(); return; }
   try{
     const res = await fetch('/api/post?id='+encodeURIComponent(searchId));
     const data = await res.json();
     if(!data.ok){ toast(data.error||'加载失败'); return; }
     const p = data.post;
-    doc = {...doc, id:p.id, slug:p.slug||(p.id||'').split('_').pop(), title:p.title, category:p.category, cover:p.cover, excerpt:p.excerpt, date:p.date, tags:p.tags||[], markdown:p.markdown||'', status:p.status||'draft'};
+    doc = {...doc, id:p.id, slug:p.slug||(p.id||'').split('_').pop(), title:p.title, category:p.category, cover:p.cover, excerpt:p.excerpt, date:p.date, tags:p.tags||[], markdown:p.markdown||'', format:p.format==='xmind'?'xmind':'markdown', xmindUrl:p.xmindUrl||'', xmindName:p.xmindName||'', xmindData:p.xmindData||null, status:p.status||'draft'};
     document.getElementById('title').value = p.title||'';
     document.getElementById('category').value = p.category||'';
     document.getElementById('cover').value = p.cover||'';
@@ -791,6 +940,12 @@ async function load(){
     if(thumbEl) thumbEl.value = p.thumb||'';
     document.getElementById('date').value = (p.date||'').slice(0,10);
     body.innerHTML = mdToHtml(p.markdown) || '<p><br></p>';
+    document.getElementById('contentFormat').value = doc.format;
+    applyContentFormat();
+    if(doc.format === 'xmind') {
+      if(doc.xmindData) showXmindEditor(doc.xmindData);
+      else if(doc.xmindUrl) showXmindPreview(doc.xmindUrl, doc.xmindName);
+    }
     if(window.__ne && window.__ne.setAnnotations) window.__ne.setAnnotations(p.annotations || []);
     renderTags(); syncCover(false); setMode(); clean();
     if(window.__jerrySiteEmbedScan) window.__jerrySiteEmbedScan();
@@ -800,7 +955,7 @@ async function load(){
 function setMode(){
   const isNew = !doc.id || doc.id==='new';
   document.getElementById('topTitle').textContent = isNew ? '新建文章' : (doc.title||'编辑文章');
-  document.getElementById('modeTag').textContent = (doc.status==='published'?'published':'draft')+' · 本地';
+  document.getElementById('modeTag').textContent = (doc.status==='published'?'published':'draft')+' · '+(isOnlineCms()?'线上':'本地')+(document.getElementById('contentFormat')?.value==='xmind'?' · XMind':'');
 }
 
 // ---------- 保存 ----------
@@ -822,7 +977,10 @@ async function save(status, silent){
       if(slugEl.value.trim() && !s){ toast('⚠️ 短链只能包含英文、数字和横线'); return; }
       doc.slug=s;
     }
-    doc.markdown=htmlToMd(body);
+    doc.format=document.getElementById('contentFormat').value==='xmind'?'xmind':'markdown';
+    if(doc.format==='xmind' && !doc.xmindData && !doc.xmindUrl){ toast('⚠️ 请先新建导图或导入 .xmind 文件'); return; }
+    if(doc.format==='xmind' && xmindEditorInstance) doc.xmindData=xmindEditorInstance.getData();
+    doc.markdown=doc.format==='markdown'?htmlToMd(body):'';
     doc.annotations=(window.__ne && window.__ne.getAnnotations)?window.__ne.getAnnotations():(doc.annotations||[]);
     // Auto-generate excerpt from markdown if empty
     if(!doc.excerpt && doc.markdown){
@@ -830,15 +988,15 @@ async function save(status, silent){
       doc.excerpt = plain.substring(0, 120);
       document.getElementById('excerpt').value = doc.excerpt;
     }
-    if(!doc.markdown){ toast('⚠️ 正文为空，无法保存'); return; }
+    if(doc.format==='markdown' && !doc.markdown){ toast('⚠️ 正文为空，无法保存'); return; }
     doc.status=status;
     const res = await fetch('/api/post/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(doc)});
     const d = await res.json();
     if(!d.ok){ toast('保存失败：'+(d.error||'未知错误')); return; }
     doc.id=d.id; clean(); setMode();
-    saveState(status==='published' ? '🚀 已发布 · 准备推送上线…' : '💾 草稿已落盘（仅本地）');
-    if(status==='published'){ toast('✅ 已发布！正在推送到线上…'); autoDeploy(d.id); }
-    else if(!silent){ toast('💾 草稿已落盘 ✔'); }
+    saveState(status==='published' ? (isOnlineCms()?'🚀 已提交 · 线上自动部署中…':'🚀 已发布 · 准备推送上线…') : (isOnlineCms()?'💾 草稿已保存到线上仓库':'💾 草稿已落盘（仅本地）'));
+    if(status==='published'){ toast(isOnlineCms()?'✅ 已提交到线上仓库，Vercel 正在自动部署…':'✅ 已发布！正在推送到线上…'); autoDeploy(d.id); }
+    else if(!silent){ toast(isOnlineCms()?'💾 草稿已保存到线上仓库 ✔':'💾 草稿已落盘 ✔'); }
   }catch(e){ toast('保存异常：'+e.message); console.error(e); }
 }
 
@@ -849,6 +1007,10 @@ async function autoDeploy(id){
     const c = await (await fetch('/api/deploy/config')).json();
     const repoUrl = c && c.ok ? (c.config.repoUrl||'') : '';
     const siteUrl = c && c.ok ? (c.config.siteUrl||'https://callmiruko.cc') : 'https://callmiruko.cc';
+    if(c && c.ok && c.config.online){
+      saveState('🚀 已提交到线上仓库，Vercel 正在自动部署');
+      return;
+    }
     if(!repoUrl){ toast('⚠️ 已发布到本地。未配置 git 仓库，线上不会更新——去「设置」页配置后点一次推送'); return; }
     const r = await (await fetch('/api/deploy/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
     if(!r.ok){ toast('推送失败：'+(r.error||'未知错误')); return; }
@@ -892,13 +1054,50 @@ function openPic(target){ st.imgTarget=target; document.getElementById('picTarge
 function closePic(){ document.getElementById('picModal').classList.remove('open'); }
 function picTab(t){
   st.lastMode=t;
-  [['tabUpload','image'],['tabVideo','video'],['tabUrl','url'],['tabPkg','pkg'],['tabAttach','attach']].forEach(p=>{ const b=document.getElementById(p[0]); if(b) b.classList.toggle('on',p[1]===t); });
+  [['tabUpload','image'],['tabVideo','video'],['tabUrl','url'],['tabPkg','pkg'],['tabAttach','attach'],['tabLibrary','library']].forEach(p=>{ const b=document.getElementById(p[0]); if(b) b.classList.toggle('on',p[1]===t); });
   document.getElementById('picUploadBox').style.display = t==='image'?'':'none';
+  document.getElementById('picLibraryBox').style.display = t==='library'?'':'none';
   document.getElementById('picVideoBox').style.display = t==='video'?'':'none';
   document.getElementById('picPkgBox').style.display = t==='pkg'?'':'none';
   document.getElementById('picAttachBox').style.display = t==='attach'?'':'none';
   document.getElementById('picUrlBox').style.display = t==='url'?'':'none';
   document.getElementById('picDone').style.display='none';
+  if(t==='library') loadPicLibrary();
+}
+function renderPicLibrary(){
+  const query=document.getElementById('picLibrarySearch').value.trim().toLowerCase();
+  const grid=document.getElementById('picLibraryGrid');
+  const images=(st.mediaImages||[]).filter(image=>(image.name+' '+image.url).toLowerCase().includes(query));
+  grid.replaceChildren();
+  for(const image of images){
+    let url;
+    try{ url=new URL(image.url,location.origin); }catch(e){ continue; }
+    if(url.protocol!=='https:'&&url.origin!==location.origin) continue;
+    const card=document.createElement('button');
+    card.type='button'; card.className='pic-library-card'; card.title=image.name;
+    const preview=document.createElement('img'); preview.src=url.href; preview.alt=image.name; preview.loading='lazy';
+    const name=document.createElement('span'); name.textContent=image.name;
+    card.append(preview,name);
+    card.addEventListener('click',()=>{ st.lastUrl=url.href; showPicDone(url.href); });
+    grid.appendChild(card);
+  }
+  document.getElementById('picLibraryStatus').textContent=images.length ? `找到 ${images.length} 张图片，点击预览后使用` : '没有找到匹配的图片';
+}
+async function loadPicLibrary(){
+  const status=document.getElementById('picLibraryStatus');
+  status.textContent='正在读取网站素材…';
+  try{
+    if(!st.mediaImages){
+      const response=await fetch('/api/media/library');
+      const data=await response.json();
+      if(!response.ok||!data.ok) throw new Error(data.error||`读取失败（${response.status}）`);
+      st.mediaImages=Array.isArray(data.images)?data.images:[];
+    }
+    renderPicLibrary();
+  }catch(error){
+    status.textContent='图片库暂时不可用';
+    toast('读取已有图片失败：'+error.message);
+  }
 }
 function openAttach(){ openPic('editor'); picTab('attach'); }
 const drop=document.getElementById('picDrop'), file=document.getElementById('picFile');
@@ -1020,8 +1219,8 @@ async function doUploadPkg(f){
 }
 
 function picPreview(){ const u=document.getElementById('picUrlInput').value.trim(); if(!u){toast('请输入图片 URL');return;} st.lastUrl=u; showPicDone(u); }
-function picReset(){ document.getElementById('picDone').style.display='none'; st.lastUrl=''; document.getElementById('picUrlBox').style.display='none'; document.getElementById('picUploadBox').style.display=''; }
-function showPicDone(url){ document.getElementById('picUrlBox').style.display='none'; document.getElementById('picUploadBox').style.display='none'; document.getElementById('picDone').style.display=''; document.getElementById('picPreviewImg').src=url; }
+function picReset(){ st.lastUrl=''; picTab(st.lastMode==='library'?'library':'image'); }
+function showPicDone(url){ document.getElementById('picUrlBox').style.display='none'; document.getElementById('picUploadBox').style.display='none'; document.getElementById('picLibraryBox').style.display='none'; document.getElementById('picDone').style.display=''; document.getElementById('picPreviewImg').src=url; }
 function picUse(){
   if(!st.lastUrl) return;
   if(st.imgTarget==='cover'){ document.getElementById('cover').value=st.lastUrl; syncCover(); closePic(); }
@@ -1033,6 +1232,7 @@ function toast(msg){
   el.textContent=msg; el.classList.add('show');
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'), 4200);
 }
+document.getElementById('picLibrarySearch').addEventListener('input',renderPicLibrary);
 
 // ---------- 绑定 ----------
 
@@ -1060,6 +1260,9 @@ setInterval(()=>{
           const thumbEl = document.getElementById('thumb');
           if(thumbEl) thumbEl.value = doc.thumb||'';
           document.getElementById('date').value = doc.date||'';
+          document.getElementById('contentFormat').value = doc.format==='xmind'?'xmind':'markdown';
+          applyContentFormat();
+          if(doc.format==='xmind' && doc.xmindUrl) showXmindPreview(doc.xmindUrl, doc.xmindName);
           syncCover();
           if(doc.markdown) document.getElementById('body').innerHTML = doc.markdown;
           if(window.JerryVideo) JerryVideo.enhance(document.getElementById('body'), { editor:true });
@@ -1072,6 +1275,7 @@ document.getElementById('btnPreview').onclick=()=>{
   if(!doc.id || doc.id==='new'){ toast('先点「存为草稿」再预览'); return; }
   window.open('/post.html?id='+encodeURIComponent(doc.id), '_blank', 'noopener');
 };
+document.getElementById('xmindNew').addEventListener('click',createXmind);
 document.getElementById('btnDraft').onclick=()=>save('draft');
 document.getElementById('btnDraft2').onclick=()=>save('draft');
 document.getElementById('btnPublish').onclick=()=>save('published');
@@ -1084,6 +1288,18 @@ document.addEventListener('keydown', (e)=>{
 });
 
 buildToolbar();
+document.getElementById('contentFormat').addEventListener('change',()=>{
+  doc.format=document.getElementById('contentFormat').value;
+  applyContentFormat();
+  markDirty();
+});
+document.getElementById('xmindChoose').addEventListener('click',()=>document.getElementById('xmindFile').click());
+document.getElementById('xmindFile').addEventListener('change',e=>chooseXmindFile(e.target.files&&e.target.files[0]));
+document.getElementById('xmindDrop').addEventListener('dragover',e=>{e.preventDefault();e.currentTarget.classList.add('dragover');});
+document.getElementById('xmindDrop').addEventListener('dragleave',e=>e.currentTarget.classList.remove('dragover'));
+document.getElementById('xmindDrop').addEventListener('drop',e=>{
+  e.preventDefault();e.currentTarget.classList.remove('dragover');chooseXmindFile(e.dataTransfer.files&&e.dataTransfer.files[0]);
+});
 load();
 
 fetch('/api/admin/posts',{method:'POST'}).then(r=>r.json()).then(d=>{

@@ -13,6 +13,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script src="/assets/lib/marked.min.js"></script>
+<link rel="stylesheet" href="/assets/xmind-viewer.css">
+<script src="/assets/xmind-viewer.js" defer></script>
 <script src="/assets/site-embed.js" defer></script>
 <link rel="stylesheet" href="/assets/lib/hljs-atom-one-dark.min.css">
 <script src="/assets/lib/highlight.min.js"></script>
@@ -638,6 +640,18 @@ let currentPostId = null;
 function postSlugOf(p){ return (p && (p.slug || (String(p.id||'').split('_').pop()))) || ''; }
 function postHrefOf(p){ return '/p/' + postSlugOf(p); }
 
+function waitForXMindViewer(){
+  if(window.JerryXMind) return Promise.resolve();
+  const script = document.querySelector('script[src="/assets/xmind-viewer.js"]');
+  if(!script) return Promise.reject(new Error('XMind 查看器脚本不存在'));
+  return new Promise((resolve, reject) => {
+    script.addEventListener('load', () => window.JerryXMind
+      ? resolve()
+      : reject(new Error('XMind 查看器初始化失败')), { once:true });
+    script.addEventListener('error', () => reject(new Error('XMind 查看器加载失败')), { once:true });
+  });
+}
+
 function fixRelativeAssetUrls(root){
   if(!root) return;
   const absolute = v => /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(v);
@@ -730,22 +744,41 @@ async function loadPost(){
       </div>
     `;
 
-    document.getElementById('a-body').innerHTML = marked.parse(bodyMd || '（正文为空）');
-    fixRelativeAssetUrls(document.getElementById('a-body'));
-    if(window.initArticleDecks) window.initArticleDecks(document.getElementById('a-body'));
-    if(window.JerryVideo) JerryVideo.enhance(document.getElementById('a-body'));
-    /* 编辑器里设定的媒体宽度（data-w）在这里生效：视频/图片按设定宽度渲染，不再强制全宽 */
-    document.querySelectorAll('#a-body video[data-w], #a-body img[data-w]').forEach(function (m) {
-      m.style.width = m.getAttribute('data-w');
-      m.style.height = 'auto';
-      m.style.display = 'block';
-      m.style.margin = '1.2rem auto';
-    });
-    document.querySelectorAll('#a-body img').forEach(img => { img.loading = 'lazy'; img.decoding = 'async'; });
-    enhanceFileLinks();
-    applyAnnotations(post.annotations || []);
-    enhanceCodeBlocks();
-    renderMath();
+    const articleBody = document.getElementById('a-body');
+    if(post.format === 'xmind'){
+      articleBody.innerHTML = '<div id="xmindPostViewer" class="xmind-post-viewer"></div>';
+      if(post.xmindData || post.xmindUrl){
+        waitForXMindViewer()
+          .then(() => post.xmindData
+            ? JerryXMind.renderData(post.xmindData, document.getElementById('xmindPostViewer'), { title:post.title })
+            : JerryXMind.renderUrl(post.xmindUrl, document.getElementById('xmindPostViewer'), { title:post.title }))
+          .catch(error => {
+            const state = document.createElement('div');
+            state.className = 'state-box error';
+            state.textContent = 'XMind 文件无法显示：' + error.message;
+            document.getElementById('xmindPostViewer').replaceChildren(state);
+          });
+      }else{
+        articleBody.textContent = '这篇思维导图文章尚未关联 XMind 文件';
+      }
+    }else{
+      articleBody.innerHTML = marked.parse(bodyMd || '（正文为空）');
+      fixRelativeAssetUrls(articleBody);
+      if(window.initArticleDecks) window.initArticleDecks(articleBody);
+      if(window.JerryVideo) JerryVideo.enhance(articleBody);
+      /* 编辑器里设定的媒体宽度（data-w）在这里生效：视频/图片按设定宽度渲染，不再强制全宽 */
+      document.querySelectorAll('#a-body video[data-w], #a-body img[data-w]').forEach(function (m) {
+        m.style.width = m.getAttribute('data-w');
+        m.style.height = 'auto';
+        m.style.display = 'block';
+        m.style.margin = '1.2rem auto';
+      });
+      document.querySelectorAll('#a-body img').forEach(img => { img.loading = 'lazy'; img.decoding = 'async'; });
+      enhanceFileLinks();
+      applyAnnotations(post.annotations || []);
+      enhanceCodeBlocks();
+      renderMath();
+    }
 
     buildTOC();
     enhanceTocBlocks();

@@ -14,7 +14,7 @@ module.exports = async (req, res) => {
   try {
     const published = load().filter(p=>p.status==='published')
       .sort((a,b)=>(b.date||'').localeCompare(a.date||''))
-      .map(p=>({id:p.id,slug:slugOf(p),title:p.title,date:p.date||null,category:p.category||'未分类',excerpt:p.excerpt||'',views:p.views||0,cover:p.cover||null}));
+      .map(p=>({id:p.id,slug:slugOf(p),title:p.title,date:p.date||null,category:p.category||'未分类',excerpt:p.excerpt||'',views:p.views||0,cover:p.cover||null,format:p.format==='xmind'?'xmind':'markdown'}));
     if ((req.query || {}).format === 'rss') {
       const items = published.map(p => {
         const url = SITE_URL + '/p/' + encodeURIComponent(p.slug);

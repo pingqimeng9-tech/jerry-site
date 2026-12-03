@@ -34,7 +34,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.ico': 'image/x-icon',
   '.mov': 'video/quicktime', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm',
   '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.zip': 'application/zip',
   // 附件常见类型
@@ -48,6 +48,33 @@ const MIME = {
   '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
+const IMAGE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)$/i;
+
+function localMediaLibrary() {
+  const images = [];
+  const roots = ['images', 'assets', 'icons'];
+  function visit(directory, relative) {
+    let entries;
+    try { entries = fs.readdirSync(directory, { withFileTypes: true }); }
+    catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink() || entry.name === 'thumbs') continue;
+      const childPath = path.join(directory, entry.name);
+      const childRelative = path.join(relative, entry.name);
+      if (entry.isDirectory()) {
+        visit(childPath, childRelative);
+      } else if (entry.isFile() && IMAGE_FILE.test(entry.name)) {
+        const url = '/' + childRelative.split(path.sep).map(encodeURIComponent).join('/');
+        images.push({ name: entry.name, url, source: '网站素材' });
+      }
+    }
+  }
+  for (const root of roots) visit(path.join(SITE, root), root);
+  return images.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+}
 
 // ---------- 数据读写 ----------
 function readStore() {
@@ -76,7 +103,8 @@ function slugify(s) {
 function publicPost(p) {
   const slug = (p.slug && String(p.slug).trim()) || String(p.id || '').split('_').pop();
   return { id: p.id, slug, title: p.title, date: p.date, category: p.category,
-           excerpt: p.excerpt || p.summary || '', views: p.views || 0, cover: p.cover || null, thumb: p.thumb || null };
+           excerpt: p.excerpt || p.summary || '', views: p.views || 0, cover: p.cover || null, thumb: p.thumb || null,
+           format: p.format === 'xmind' ? 'xmind' : 'markdown' };
 }
 function readBody(req, limit) {
   limit = limit || 8e6;
@@ -272,6 +300,9 @@ async function handleApi(req, res, pathname) {
     try { return await proxy(req, vres); }
     catch (e) { return send(res, 500, { code: 500, message: e.message }); }
   }
+  if (req.method === 'GET' && pathname === '/api/media/library') {
+    return send(res, 200, { ok: true, images: localMediaLibrary() });
+  }
   // 公开列表（仅已发布，供 blog.html）
   if (req.method === 'GET' && pathname === '/api/posts') {
     const store = readStore();
@@ -289,6 +320,7 @@ async function handleApi(req, res, pathname) {
     if (!p) return send(res, 200, { ok: false, error: '文章不存在' });
     return send(res, 200, { ok: true, post: { id: p.id, slug: slugOf(p), title: p.title, date: p.date, category: p.category,
       views: p.views || 0, cover: p.cover || null, excerpt: p.excerpt || '', status: p.status,
+      format: p.format === 'xmind' ? 'xmind' : 'markdown', xmindUrl: p.format === 'xmind' ? p.xmindUrl || '' : '', xmindName: p.xmindName || '',
       markdown: p.markdown || '', annotations: p.annotations || [], tags: p.tags || [], mood: p.mood || '' } });
   }
   // 管理端全量列表
@@ -378,7 +410,18 @@ async function handleApi(req, res, pathname) {
     post.cover = (body.cover || '').trim();
     post.tags = Array.isArray(body.tags) ? body.tags : [];
     post.mood = (body.mood || '').trim();
-    post.markdown = body.markdown || '';
+    post.format = body.format === 'xmind' ? 'xmind' : 'markdown';
+    if (post.format === 'xmind') {
+      const xmindUrl = typeof body.xmindUrl === 'string' ? body.xmindUrl.trim() : '';
+      if (!/^(https:\/\/|\/files\/posts\/)/i.test(xmindUrl) || xmindUrl.length > 2048) return send(res, 200, { ok: false, error: '请先上传有效的 XMind 文件' });
+      post.xmindUrl = xmindUrl;
+      post.xmindName = typeof body.xmindName === 'string' ? body.xmindName.trim().slice(0, 255) : '';
+      post.markdown = '';
+    } else {
+      delete post.xmindUrl;
+      delete post.xmindName;
+      post.markdown = body.markdown || '';
+    }
     post.annotations = Array.isArray(body.annotations) ? body.annotations : [];
     post.status = body.status === 'draft' ? 'draft' : 'published';
     if (body.date) post.date = body.date; else if (!post.date) post.date = nowStr().split(' ')[0];

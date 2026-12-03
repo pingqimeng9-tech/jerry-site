@@ -27,6 +27,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 // 流量从浏览器直达 Supabase，不经过 Vercel 函数，故不受 4.5MB 请求体限制）
 const MAX_DIRECT_BYTES = 100 * 1024 * 1024;
 const MEDIA_BUCKET = 'jerry-media';
+const IMAGE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)$/i;
 
 // 站点内容全部在仓库 site/ 目录（Vercel Output Directory），仓库路径统一加前缀
 const RP = p => 'site/' + p;
@@ -157,13 +158,50 @@ async function opPostSave(body) {
     post = { id, views: 0, createdAt: nowStr() };
     store.posts.push(post);
   }
+  const rawSlug = typeof body.slug === 'string' ? body.slug : '';
+  const wantSlug = rawSlug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (body.slug && !wantSlug) throw new Error('短链只能包含英文、数字和横线');
+  if (wantSlug) {
+    const autoOf = x => String(x.id || '').split('_').pop();
+    const clash = store.posts.find(x => x.id !== post.id &&
+      ((x.slug && String(x.slug).trim().toLowerCase() === wantSlug) ||
+       (!x.slug && autoOf(x) === wantSlug)));
+    if (clash) throw new Error('短链 /p/' + wantSlug + ' 已被文章《' + (clash.title || '未命名') + '》占用，请换一个');
+    post.slug = wantSlug;
+  } else {
+    delete post.slug;
+  }
   post.title = (body.title || '').trim();
   post.category = (body.category || '未分类').trim();
   post.excerpt = (body.excerpt || body.summary || '').trim();
   post.cover = (body.cover || '').trim();
   post.tags = Array.isArray(body.tags) ? body.tags : [];
   post.mood = (body.mood || '').trim();
-  post.markdown = body.markdown || '';
+  post.format = body.format === 'xmind' ? 'xmind' : 'markdown';
+  if (post.format === 'xmind') {
+    const xmindUrl = typeof body.xmindUrl === 'string' ? body.xmindUrl.trim() : '';
+    const xmindData = body.xmindData;
+    if (xmindData != null) {
+      if (!xmindData || typeof xmindData !== 'object' || Array.isArray(xmindData) ||
+          !xmindData.nodeData || typeof xmindData.nodeData !== 'object' ||
+          Buffer.byteLength(JSON.stringify(xmindData), 'utf8') > 4 * 1024 * 1024) {
+        throw new Error('思维导图数据无效或超过 4MB');
+      }
+      post.xmindData = xmindData;
+      delete post.xmindUrl;
+    } else {
+      if (!/^https:\/\//i.test(xmindUrl) || xmindUrl.length > 2048) throw new Error('请先创建导图、导入 .xmind 文件或上传有效的 XMind 文件');
+      post.xmindUrl = xmindUrl;
+      delete post.xmindData;
+    }
+    post.xmindName = typeof body.xmindName === 'string' ? body.xmindName.trim().slice(0, 255) : '';
+    post.markdown = '';
+  } else {
+    delete post.xmindUrl;
+    delete post.xmindName;
+    delete post.xmindData;
+    post.markdown = body.markdown || '';
+  }
   post.annotations = Array.isArray(body.annotations) ? body.annotations : [];
   post.status = body.status === 'draft' ? 'draft' : 'published';
   if (body.date) post.date = body.date; else if (!post.date) post.date = nowStr().split(' ')[0];
@@ -243,6 +281,50 @@ async function opUpload(body) {
   const relPath = RP(dir + '/' + name);
   await commitFiles([{ path: relPath, contentBase64: raw }], 'CMS: 上传 ' + safeName);
   return { url: '/' + relPath, name: safeName, size: buf.length };
+}
+
+async function opMediaList() {
+  const treeUrl = 'https://api.github.com/repos/' + REPO + '/git/trees/' + encodeURIComponent(BRANCH) + '?recursive=1';
+  const treeResponse = await fetch(treeUrl, {
+    headers: {
+      Authorization: 'Bearer ' + process.env.GITHUB_TOKEN,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'jerry-cms',
+      'X-GitHub-Api-Version': '2022-11-28'
+    }
+  });
+  if (!treeResponse.ok) throw new Error('读取网站图片失败: GitHub API ' + treeResponse.status);
+  const tree = await treeResponse.json();
+  if (tree.truncated) throw new Error('网站素材过多，图片清单不完整，请稍后重试');
+
+  const images = new Map();
+  for (const item of tree.tree || []) {
+    if (item.type !== 'blob' || !IMAGE_FILE.test(item.path || '') ||
+        !/^site\/(?:images|assets|icons)\//.test(item.path) || /\/thumbs\//.test(item.path)) continue;
+    const url = '/' + item.path.slice(5).split('/').map(encodeURIComponent).join('/');
+    images.set(url, { name: item.path.split('/').pop(), url, source: '网站素材' });
+  }
+
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const storage = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY).storage.from(MEDIA_BUCKET);
+    for (const folder of ['images/posts', 'images/albums', 'images/bg', 'images/pet']) {
+      for (let offset = 0; ; offset += 100) {
+        const { data, error } = await storage.list(folder, { limit: 100, offset });
+        if (error) throw new Error('读取线上媒体图片失败: ' + error.message);
+        for (const file of data || []) {
+          if (!file.id || !IMAGE_FILE.test(file.name || '')) continue;
+          const path = folder + '/' + file.name;
+          const url = storage.getPublicUrl(path).data.publicUrl;
+          images.set(url, { name: file.name, url, source: '媒体库' });
+        }
+        if (!data || data.length < 100) break;
+      }
+    }
+  }
+
+  return {
+    images: [...images.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  };
 }
 
 // 线上大文件直传：校验管理员后，用 service role 确保公开存储桶存在并签发一次性上传 URL。
@@ -326,6 +408,7 @@ module.exports = async (req, res) => {
         }
         result = { packages: list }; break;
       }
+      case 'media-list': result = await opMediaList(); break;
       case 'post-save': result = await opPostSave(body); break;
       case 'post-delete': result = await opPostDelete(body); break;
       case 'collection-save': result = await opCollectionSave(body); break;

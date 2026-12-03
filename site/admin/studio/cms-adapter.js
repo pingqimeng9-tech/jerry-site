@@ -116,7 +116,7 @@
       '/api/notion/config': 'Notion 同步仅本地编辑器可用',
       '/api/notion/preview': 'Notion 同步仅本地编辑器可用',
       '/api/notion/sync': 'Notion 同步仅本地编辑器可用',
-      '/api/deploy/publish': '线上保存即自动发布，无需手动发布（约 1-2 分钟生效）',
+      '/api/deploy/publish': '线上保存即自动发布，无需手动推送（约 1-2 分钟生效）',
       '/api/deploy/init': '部署配置仅本地编辑器可用',
       '/api/deploy/check': '部署配置仅本地编辑器可用',
       '/api/deploy/adopt': '部署配置仅本地编辑器可用',
@@ -146,6 +146,7 @@
         if (p === '/api/config') return staticJson('/site.config.json', {}, true);
         if (p === '/api/deploy/config') return jsonResp({ ok: true, config: { repoUrl: '', branch: 'main', siteUrl: location.origin, online: true } });
         if (p === '/api/packages') { var pk = await cms('packages', {}); return jsonResp(pk); }
+        if (p === '/api/media/library') { var ml = await cms('media-list', {}); return jsonResp(ml); }
         if (p === '/api/comments/all') { var cc = await cms('admin-collection', { name: 'comments' }); return jsonResp({ ok: true, items: cc.items || [] }); }
         var collectionMatch = /^\/api\/(moments|friends|projects|albums)$/.exec(p);
         if (collectionMatch) {

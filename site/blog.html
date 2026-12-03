@@ -343,6 +343,7 @@
   }
   .post-card:hover{transform:translateY(-4px);background:var(--glass-strong);box-shadow:0 20px 45px -20px rgba(107,92,255,.5);}
   .post-meta{display:flex;gap:14px;font-size:11.5px;color:var(--muted);font-family:'JetBrains Mono',monospace;}
+  .post-format-badge{color:var(--aqua);border:1px solid rgba(92,225,230,.35);border-radius:999px;padding:1px 7px}
 
   /* ================= 🖼️ 图库视图 (Notion Gallery Style - 默认) ================= */
   .view-gallery .post-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:clamp(12px,1.5vw,20px); }
@@ -365,6 +366,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px;
   }
   .view-gallery .post-title::before { content: "📄"; font-size: 14px; }
+  .post-card-xmind .post-title::before { content: "🧠"; }
 
   /* ================= 🔲 列表视图 (List Style) ================= */
   .view-list .post-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
@@ -1574,7 +1576,7 @@ function postCardHtml(post, alreadyEscaped){
       </div></div>`;
 
   return `
-    <a class="post-card" href="/p/${slug}">
+    <a class="post-card${post.format==='xmind'?' post-card-xmind':''}" href="/p/${slug}">
       ${cover ? `<div class="post-preview has-cover">${coverImg}</div>` : ''}
       <div class="post-bottom">
         <div class="post-title" title="${title}">${title}</div>
@@ -1582,6 +1584,7 @@ function postCardHtml(post, alreadyEscaped){
         <div class="post-meta">
           ${post.date ? `<span>📅 ${post.date}</span>` : ''}
           ${post.category ? `<span>🏷️ ${escapeHtml(post.category)}</span>` : ''}
+          ${post.format==='xmind' ? '<span class="post-format-badge">🧠 XMind</span>' : ''}
         </div>
       </div>
       ${folderHtml}
