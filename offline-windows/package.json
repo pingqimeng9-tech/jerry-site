@@ -1,0 +1,42 @@
+{
+  "name": "callmiruko-offline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent offline Windows blog and editor for callmiruko.cc",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-site": "node scripts/prepare-site.mjs",
+    "start": "npm run prepare-site && electron .",
+    "test": "node --test",
+    "dist:win": "npm run prepare-site && electron-builder --win zip --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "cc.callmiruko.offline",
+    "productName": "Callmiruko Offline",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "server.cjs",
+      "package.json",
+      ".prepared-site/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Callmiruko-Offline-${version}-win-x64.${ext}"
+    }
+  }
+}
