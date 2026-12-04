@@ -1,9 +1,13 @@
 .jx-simple-shell{position:relative;height:100%;min-height:0;border:0;border-radius:0}
-.jx-simple-head{flex-wrap:wrap}
-.jx-simple-tools{flex-wrap:wrap;justify-content:flex-end}
+.jx-simple-head{flex-wrap:nowrap}
+.jx-simple-tools{flex:1;min-width:0;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
 .jx-simple-tools .jx-select{max-width:170px;padding:0 6px;font-size:11px}
+.jx-simple-tools .jx-control{font-size:11px}
+.jx-selection-count{flex:none;padding:0 6px;color:#b9b6d2;font-size:11px;white-space:nowrap}
+.jx-control:disabled{opacity:.42;cursor:not-allowed}
 .jx-simple-stage{position:relative;flex:1;min-height:0}
 .jx-simple-map{position:absolute;inset:0}
+.jx-simple-actions{display:none}
 .jx-template-overlay{position:absolute;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,7,18,.78);backdrop-filter:blur(8px)}
 .jx-template-dialog{width:min(760px,94vw);max-height:min(680px,88vh);overflow:auto;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:16px;background:#17192a;color:#f5f4ff;box-shadow:0 20px 70px #0009}
 .jx-template-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
@@ -13,4 +17,32 @@
 .jx-template-card:hover{border-color:#5ce1e6;background:rgba(92,225,230,.09)}
 .jx-template-preview{display:grid;min-height:76px;place-items:center;padding:8px;border-radius:8px;background:radial-gradient(circle,#343653,#202237);color:#5ce1e6;font-size:13px;font-weight:700;text-align:center}
 .jx-template-card strong{font-size:12px}
-@media(max-width:720px){.jx-simple-head{align-items:flex-start}.jx-simple-tools{justify-content:flex-start}.jx-simple-tools .jx-select{max-width:120px}.jx-template-dialog{padding:14px}.jx-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.jx-action-overlay{position:absolute;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,7,18,.78);backdrop-filter:blur(8px)}
+.jx-action-panel{width:min(520px,96vw);max-height:min(760px,90vh);overflow:auto;padding:18px;border:1px solid rgba(255,255,255,.16);border-radius:16px;background:#17192a;color:#f5f4ff;box-shadow:0 20px 70px #0009}
+.jx-node-form{display:grid;gap:12px}
+.jx-node-field{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:12px;color:#d4d1e8;font-size:13px}
+.jx-node-field input,.jx-node-field select,.jx-node-field textarea,.jx-search-form input{width:100%;min-width:0;padding:9px 10px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:#22243a;color:#f5f4ff;font:inherit}
+.jx-node-field input[type=color]{height:40px;padding:4px}
+.jx-node-field textarea{resize:vertical}
+.jx-node-form .jx-primary-control{min-height:40px;border-color:#5ce1e6;background:#5ce1e6;color:#17142a;font-weight:700}
+.jx-search-form{display:flex;gap:8px}
+.jx-search-form input{flex:1}
+.jx-action-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.jx-action-grid-button{min-height:42px}
+@media(max-width:720px){
+  .jx-simple-head{min-height:46px;gap:6px;padding:6px}
+  .jx-simple-head .jx-file-title{display:none}
+  .jx-simple-tools{gap:5px}
+  .jx-simple-tools .jx-select{max-width:118px}
+  .jx-simple-tools .jx-control{height:34px;padding:0 8px}
+  .jx-simple-actions{display:flex;flex:none;gap:5px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12);background:rgba(24,21,48,.98)}
+  .jx-simple-actions .jx-control{flex:1;min-width:0;height:44px;padding:0 4px;font-size:12px;touch-action:manipulation}
+  .jx-template-dialog{padding:14px}
+  .jx-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jx-action-overlay{align-items:flex-end;padding:0}
+  .jx-action-panel{width:100%;max-height:88%;padding:16px 14px calc(16px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+  .jx-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .jx-action-grid-button,.jx-node-form .jx-control{min-height:44px}
+  .jx-node-field{grid-template-columns:82px minmax(0,1fr);gap:8px}
+  .jx-search-form .jx-control{min-height:44px}
+}
