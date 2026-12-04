@@ -104,7 +104,7 @@ function publicPost(p) {
   const slug = (p.slug && String(p.slug).trim()) || String(p.id || '').split('_').pop();
   return { id: p.id, slug, title: p.title, date: p.date, category: p.category,
            excerpt: p.excerpt || p.summary || '', views: p.views || 0, cover: p.cover || null, thumb: p.thumb || null,
-           format: p.format === 'xmind' ? 'xmind' : 'markdown' };
+           format: p.format === 'xmind' ? 'xmind' : p.format === 'canvas' ? 'canvas' : 'markdown' };
 }
 function readBody(req, limit) {
   limit = limit || 8e6;
@@ -303,6 +303,16 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/media/library') {
     return send(res, 200, { ok: true, images: localMediaLibrary() });
   }
+  if (req.method === 'GET' && pathname === '/api/linkmeta') {
+    const target = new URL(req.url, 'http://x').searchParams.get('url') || '';
+    try {
+      const { fetchLinkMeta } = require('./lib/link-meta.js');
+      const meta = await fetchLinkMeta(target);
+      return send(res, 200, meta);
+    } catch (e) {
+      return send(res, 200, { ok: false, error: e.message || '无法读取该网站信息' });
+    }
+  }
   // 公开列表（仅已发布，供 blog.html）
   if (req.method === 'GET' && pathname === '/api/posts') {
     const store = readStore();
@@ -320,7 +330,11 @@ async function handleApi(req, res, pathname) {
     if (!p) return send(res, 200, { ok: false, error: '文章不存在' });
     return send(res, 200, { ok: true, post: { id: p.id, slug: slugOf(p), title: p.title, date: p.date, category: p.category,
       views: p.views || 0, cover: p.cover || null, excerpt: p.excerpt || '', status: p.status,
-      format: p.format === 'xmind' ? 'xmind' : 'markdown', xmindUrl: p.format === 'xmind' ? p.xmindUrl || '' : '', xmindName: p.xmindName || '',
+      format: p.format === 'xmind' ? 'xmind' : p.format === 'canvas' ? 'canvas' : 'markdown',
+      xmindUrl: p.format === 'xmind' ? p.xmindUrl || '' : '', xmindName: p.xmindName || '',
+      xmindEngine: p.xmindEngine || (p.xmindData && p.xmindData.root ? 'simple-mind-map' : 'mind-elixir'),
+      xmindData: p.format === 'xmind' ? p.xmindData || null : null,
+      canvasData: p.format === 'canvas' ? p.canvasData || null : null,
       markdown: p.markdown || '', annotations: p.annotations || [], tags: p.tags || [], mood: p.mood || '' } });
   }
   // 管理端全量列表

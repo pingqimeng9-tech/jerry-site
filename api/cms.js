@@ -145,7 +145,7 @@ async function commitFiles(changes, message) {
   return newCommit.sha;
 }
 const b64 = obj => Buffer.from(JSON.stringify(obj, null, 2), 'utf8').toString('base64');
-const CANVAS_CARD_TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker']);
+const CANVAS_CARD_TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference']);
 function validateInfiniteBoardData(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1 ||
       !Array.isArray(value.items) || !Array.isArray(value.connections) ||
@@ -157,6 +157,7 @@ function validateInfiniteBoardData(value) {
     throw new Error('无限画布背景颜色无效');
   }
   const ids = new Set();
+  const allIds = new Set(value.items.map(i => (i && typeof i.id === 'string') ? i.id : ''));
   for (const item of value.items) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
         typeof item.id !== 'string' || !item.id || item.id.length > 80 || ids.has(item.id) ||
@@ -180,6 +181,29 @@ function validateInfiniteBoardData(value) {
       if (typeof item.url !== 'string' || item.url.length > 2048 ||
           (!item.url.startsWith('/') && !/^https?:\/\//i.test(item.url))) {
         throw new Error('无限画布媒体或链接地址无效');
+      }
+    }
+    // 网站链接节点的元数据字段（favicon / 封面 / 域名 / 预览状态）
+    for (const key of ['favicon', 'previewImage', 'cover', 'host']) {
+      if (item[key] != null && (typeof item[key] !== 'string' || item[key].length > 2048)) {
+        throw new Error('无限画布网站链接字段格式无效');
+      }
+    }
+    if (item.previewMode != null && !['info', 'embed', 'screenshot'].includes(item.previewMode)) {
+      throw new Error('无限画布预览模式无效');
+    }
+    if (item.previewStatus != null && !['idle', 'loading', 'ready', 'blocked', 'error'].includes(item.previewStatus)) {
+      throw new Error('无限画布预览状态无效');
+    }
+    if (item.targetId != null && (typeof item.targetId !== 'string' || item.targetId.length > 80 || !allIds.has(item.targetId))) {
+      throw new Error('无限画布引用目标无效');
+    }
+    if (item.type === 'gallery') {
+      if (!Array.isArray(item.images) || item.images.length > 60 ||
+          item.images.some(img => !img || typeof img !== 'object' ||
+            (img.url != null && (typeof img.url !== 'string' || img.url.length > 2048 || (!img.url.startsWith('/') && !/^https?:\/\//i.test(img.url)))) ||
+            (img.caption != null && (typeof img.caption !== 'string' || img.caption.length > 2000)))) {
+        throw new Error('无限画布图库格式无效');
       }
     }
     if (item.size != null && (!Number.isFinite(item.size) || item.size < 0 || item.size > 100 * 1024 * 1024)) {
