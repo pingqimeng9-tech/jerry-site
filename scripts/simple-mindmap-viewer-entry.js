@@ -87,28 +87,65 @@ function legacyNodeToSimple(item) {
 }
 
 const templates = [
-  { id: 'blank', name: '空白导图', root: node('中心主题') },
-  { id: 'project', name: '项目规划', root: node('项目规划', [
+  { id: 'blank', name: '空白导图', category: '通用', description: '从中心主题开始自由整理想法。', root: node('中心主题') },
+  { id: 'project', name: '项目规划', category: '工作', description: '拆解目标、阶段、交付物与风险。', root: node('项目规划', [
     node('目标与范围', [node('目标'), node('交付成果')]),
     node('计划安排', [node('阶段'), node('里程碑')]),
     node('资源与风险', [node('资源'), node('风险应对')])
   ]) },
-  { id: 'study', name: '学习笔记', root: node('学习主题', [
+  { id: 'study', name: '学习笔记', category: '学习', description: '整理概念、知识结构和复习行动。', root: node('学习主题', [
     node('核心概念', [node('定义'), node('关键词')]),
     node('知识结构', [node('原理'), node('方法')]),
     node('复习行动', [node('待理解'), node('练习')])
   ]) },
-  { id: 'meeting', name: '会议纪要', root: node('会议主题', [
+  { id: 'meeting', name: '会议纪要', category: '工作', description: '记录讨论、决策、负责人和截止时间。', root: node('会议主题', [
     node('背景与目标'),
     node('讨论要点'),
     node('决策结论'),
     node('待办事项', [node('负责人'), node('截止时间')])
   ]) },
-  { id: 'article', name: '文章大纲', root: node('文章主题', [
+  { id: 'article', name: '文章大纲', category: '写作', description: '规划文章开篇、论点、依据和总结。', root: node('文章主题', [
     node('开篇'),
     node('核心观点', [node('论点一'), node('论点二')]),
     node('案例与依据'),
     node('总结')
+  ]) },
+  { id: 'swot', name: 'SWOT 分析', category: '工作', description: '从优势、劣势、机会和威胁分析问题。', root: node('SWOT 分析', [
+    node('优势 Strengths'), node('劣势 Weaknesses'), node('机会 Opportunities'), node('威胁 Threats')
+  ]) },
+  { id: 'okr', name: 'OKR 目标', category: '工作', description: '把目标拆分为可衡量的关键结果。', root: node('季度目标', [
+    node('目标 Objective', [node('为什么重要'), node('目标状态')]),
+    node('关键结果 Key Results', [node('结果一'), node('结果二'), node('结果三')]),
+    node('行动计划', [node('本周行动'), node('依赖与风险')])
+  ]) },
+  { id: 'decision', name: '决策分析', category: '通用', description: '比较选项、影响、风险并形成决定。', root: node('需要做的决定', [
+    node('背景与限制'), node('可选方案', [node('方案 A'), node('方案 B'), node('方案 C')]),
+    node('比较标准'), node('风险与后果'), node('最终决定')
+  ]) },
+  { id: 'brainstorm', name: '头脑风暴', category: '通用', description: '先发散收集想法，再归类和筛选。', root: node('主题 / 问题', [
+    node('想法收集', [node('想法一'), node('想法二'), node('想法三')]),
+    node('归类整理'), node('优先级'), node('下一步')
+  ]) },
+  { id: 'reading', name: '读书笔记', category: '学习', description: '记录书籍信息、观点、摘录与行动。', root: node('书名 / 作者', [
+    node('核心观点'), node('章节摘要'), node('重要摘录'), node('个人思考'), node('可以实践')
+  ]) },
+  { id: 'exam', name: '考试复习', category: '学习', description: '按知识点、薄弱项和复习节奏准备考试。', root: node('考试 / 科目', [
+    node('知识点', [node('已掌握'), node('待巩固')]),
+    node('错题与薄弱项'), node('复习计划', [node('本周'), node('考前')]), node('模拟测试')
+  ]) },
+  { id: 'product', name: '产品规划', category: '工作', description: '整理用户需求、功能方案、指标和发布计划。', root: node('产品 / 功能', [
+    node('用户与场景'), node('问题与需求'), node('解决方案', [node('核心功能'), node('边界情况')]),
+    node('成功指标'), node('发布计划')
+  ]) },
+  { id: 'weekly', name: '每周计划', category: '生活', description: '安排本周重点、日程、待办和回顾。', root: node('本周计划', [
+    node('本周重点'), node('待办事项', [node('工作'), node('生活')]),
+    node('日程安排'), node('等待与阻碍'), node('周末回顾')
+  ]) },
+  { id: 'travel', name: '旅行计划', category: '生活', description: '规划目的地、交通、住宿和行程清单。', root: node('目的地 / 日期', [
+    node('交通'), node('住宿'), node('每日行程'), node('预算'), node('行前清单')
+  ]) },
+  { id: 'habit', name: '习惯养成', category: '生活', description: '把目标、触发条件和跟踪方式整理清楚。', root: node('想养成的习惯', [
+    node('动机与目标'), node('触发场景'), node('最小行动'), node('记录方式'), node('复盘与奖励')
   ]) }
 ];
 
@@ -120,28 +157,88 @@ function showTemplateGallery(shell, mind) {
   const heading = document.createElement('header');
   heading.className = 'jx-template-heading';
   const title = document.createElement('strong');
-  title.textContent = '选择导图模板';
+  title.textContent = '模板库';
   const close = button('×', '关闭模板库', () => overlay.remove());
   heading.append(title, close);
+  const filters = document.createElement('div');
+  filters.className = 'jx-template-filters';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = '搜索模板';
+  search.setAttribute('aria-label', '搜索导图模板');
+  const category = select(
+    [['全部', '全部分类'], ...[...new Set(templates.map(item => item.category))].map(item => [item, item])],
+    '全部',
+    '模板分类',
+    render
+  );
+  filters.append(search, category);
   const grid = document.createElement('div');
   grid.className = 'jx-template-grid';
-  templates.forEach(template => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'jx-template-card';
-    const preview = document.createElement('span');
-    preview.className = 'jx-template-preview';
-    preview.textContent = template.root.data.text;
-    const name = document.createElement('strong');
-    name.textContent = template.name;
-    card.append(preview, name);
-    card.addEventListener('click', () => {
-      mind.setData(JSON.parse(JSON.stringify(template.root)));
-      overlay.remove();
+  const status = document.createElement('p');
+  status.className = 'jx-template-status';
+  function render() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const filtered = templates.filter(item =>
+      (category.value === '全部' || item.category === category.value) &&
+      `${item.name} ${item.description} ${item.root.data.text}`.toLocaleLowerCase().includes(query)
+    );
+    grid.replaceChildren();
+    filtered.forEach(template => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'jx-template-card';
+      const preview = document.createElement('span');
+      preview.className = 'jx-template-preview';
+      preview.textContent = template.root.data.text;
+      const meta = document.createElement('span');
+      meta.className = 'jx-template-meta';
+      const name = document.createElement('strong');
+      name.textContent = template.name;
+      const badge = document.createElement('small');
+      badge.textContent = template.category;
+      const description = document.createElement('span');
+      description.className = 'jx-template-description';
+      description.textContent = template.description;
+      meta.append(name, badge);
+      card.append(preview, meta, description);
+      card.addEventListener('click', () => {
+        mind.setData(JSON.parse(JSON.stringify(template.root)));
+        overlay.remove();
+      });
+      grid.append(card);
     });
-    grid.append(card);
+    status.textContent = `显示 ${filtered.length} / ${templates.length} 个模板`;
+  }
+  search.addEventListener('input', render);
+  const importInput = document.createElement('input');
+  importInput.type = 'file';
+  importInput.accept = '.xmind,application/zip';
+  importInput.hidden = true;
+  const importButton = button('导入本地 .xmind', '把本机 XMind 文件作为当前导图打开', () => importInput.click());
+  importButton.disabled = typeof window.JerryXMind?.importFile !== 'function';
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    if (!file) return;
+    importButton.disabled = true;
+    importButton.textContent = '正在导入…';
+    try {
+      const imported = await window.JerryXMind.importFile(file);
+      mind.setData(legacyNodeToSimple(imported.data?.nodeData || {}));
+      overlay.remove();
+    } catch (error) {
+      status.textContent = `导入失败：${error.message}`;
+    } finally {
+      importButton.disabled = false;
+      importButton.textContent = '导入本地 .xmind';
+    }
   });
-  dialog.append(heading, grid);
+  const footer = document.createElement('footer');
+  footer.className = 'jx-template-footer';
+  footer.append(status, importButton, importInput);
+  dialog.append(heading, filters, grid, footer);
+  render();
   overlay.append(dialog);
   overlay.addEventListener('click', event => {
     if (event.target === overlay) overlay.remove();
@@ -268,6 +365,196 @@ function showSearchPanel(shell, mind) {
   return overlay;
 }
 
+function mediaUrl(value) {
+  try {
+    const url = new URL(value, location.origin);
+    if (url.protocol !== 'https:' && url.origin !== location.origin) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function setNodeImageFromUrl(mind, nodes, url, title, status) {
+  const image = new Image();
+  image.addEventListener('load', () => {
+    nodes.forEach(node => mind.execCommand('SET_NODE_IMAGE', node, {
+      url,
+      title,
+      width: image.naturalWidth,
+      height: image.naturalHeight
+    }));
+    status.textContent = `已插入图片：${title}`;
+  }, { once: true });
+  image.addEventListener('error', () => {
+    status.textContent = '图片无法加载，请检查链接或网络后重试。';
+  }, { once: true });
+  image.src = url;
+}
+
+async function showMediaPicker(shell, mind) {
+  const selected = mind.renderer.activeNodeList;
+  if (!selected.length) return;
+  const content = document.createElement('div');
+  content.className = 'jx-media-picker';
+  const row = document.createElement('div');
+  row.className = 'jx-search-form';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = '搜索已有图片';
+  search.setAttribute('aria-label', '搜索媒体库图片');
+  const refresh = button('刷新', '重新读取媒体库', load);
+  row.append(search, refresh);
+  const status = document.createElement('p');
+  status.className = 'jx-media-status';
+  const grid = document.createElement('div');
+  grid.className = 'jx-media-grid';
+  content.append(row, status, grid);
+  showPanel(shell, '选择已有图片', content);
+  let images = [];
+  function render() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const filtered = images.filter(item => `${item.name} ${item.url} ${item.source || ''}`.toLocaleLowerCase().includes(query));
+    grid.replaceChildren();
+    filtered.forEach(item => {
+      const url = mediaUrl(item.url);
+      if (!url) return;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'jx-media-card';
+      const preview = document.createElement('img');
+      preview.src = url;
+      preview.alt = item.name;
+      preview.loading = 'lazy';
+      const details = document.createElement('span');
+      details.className = 'jx-media-card-details';
+      const name = document.createElement('strong');
+      name.textContent = item.name;
+      const source = document.createElement('small');
+      source.textContent = item.source || '媒体库';
+      details.append(name, source);
+      card.append(preview, details);
+      card.addEventListener('click', () => setNodeImageFromUrl(mind, selected, url, item.name, status));
+      grid.append(card);
+    });
+    status.textContent = `找到 ${filtered.length} 张图片；选择后会把图片链接保存到当前导图。`;
+  }
+  async function load() {
+    status.textContent = '正在读取网站图片库…';
+    refresh.disabled = true;
+    try {
+      const response = await fetch('/api/media/library');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || `读取失败（${response.status}）`);
+      images = Array.isArray(data.images) ? data.images : [];
+      render();
+    } catch (error) {
+      status.textContent = `读取图片库失败：${error.message}`;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+  search.addEventListener('input', render);
+  await load();
+}
+
+function addVideo(shell, mind) {
+  const selected = mind.renderer.activeNodeList;
+  if (!selected.length) return;
+  const content = document.createElement('div');
+  content.className = 'jx-video-upload';
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = 'video/*';
+  const status = document.createElement('p');
+  status.className = 'jx-media-status';
+  status.textContent = '选择 MP4、WebM 或其他浏览器支持的视频，最大 100 MB。';
+  const choose = button('选择视频文件', '从本地选择要上传的视频', () => picker.click());
+  const overlay = showPanel(shell, '插入视频', content);
+  content.append(picker, choose, status);
+  picker.addEventListener('change', async () => {
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('video/') && !/\.(?:mp4|m4v|mov|webm|ogv)$/i.test(file.name)) {
+      status.textContent = '请选择视频文件。';
+      return;
+    }
+    const maxSize = window.JerryUpload?.isLocal ? 300 : 100;
+    if (file.size > maxSize * 1024 * 1024) {
+      status.textContent = `视频超过 ${maxSize} MB 上限。`;
+      return;
+    }
+    if (!window.JerryUpload?.uploadFile) {
+      status.textContent = '上传组件未加载，请刷新编辑器后重试。';
+      return;
+    }
+    choose.disabled = true;
+    status.textContent = '视频上传中…';
+    try {
+      const result = await window.JerryUpload.uploadFile(file, {
+        dir: 'videos/posts',
+        onProgress: progress => { status.textContent = `视频上传中 ${progress}%…`; }
+      });
+      if (!result?.ok || !mediaUrl(result.url)) throw new Error(result?.error || '上传服务没有返回有效的视频地址。');
+      selected.forEach(node => {
+        mind.execCommand('SET_NODE_ATTACHMENT', node, result.url, file.name);
+        mind.execCommand('SET_NODE_DATA', node, { attachmentType: 'video' });
+      });
+      status.textContent = '视频已插入所选节点；发布文章后，读者需要联网播放。';
+      choose.textContent = '再选一个视频';
+    } catch (error) {
+      status.textContent = `视频上传失败：${error.message}`;
+    } finally {
+      choose.disabled = false;
+    }
+  });
+  overlay.addEventListener('click', event => {
+    if (event.target === overlay) picker.value = '';
+  });
+}
+
+function showVideoPlayer(shell, url, titleText) {
+  const content = document.createElement('div');
+  content.className = 'jx-video-player';
+  const video = document.createElement('video');
+  video.controls = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.src = url;
+  video.setAttribute('aria-label', titleText || '导图视频');
+  content.append(video);
+  const overlay = showPanel(shell, titleText || '播放视频', content);
+  overlay.querySelector('button[aria-label="关闭面板"]')?.addEventListener('click', () => {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  });
+  overlay.addEventListener('click', event => {
+    if (event.target === overlay) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
+  });
+}
+
+function openNodeAttachment(shell, node) {
+  const data = node.getData();
+  const url = mediaUrl(data.attachmentUrl);
+  if (!url) return;
+  const isVideo = data.attachmentType === 'video' || /\.(?:mp4|m4v|mov|webm|ogv)(?:$|[?#])/i.test(data.attachmentUrl);
+  if (isVideo) {
+    showVideoPlayer(shell, url, data.attachmentName);
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.click();
+}
+
 function addLocalImage(shell, mind) {
   const selected = mind.renderer.activeNodeList;
   if (!selected.length) return;
@@ -280,32 +567,30 @@ function addLocalImage(shell, mind) {
     const file = picker.files?.[0];
     picker.remove();
     if (!file) return;
-    if (file.size > 1024 * 1024) {
-      window.alert('图片大小请控制在 1 MB 以内，以免导图文件过大。');
-      return;
-    }
     if (!file.type.startsWith('image/')) {
       window.alert('请选择图片文件。');
       return;
     }
-    const reader = new FileReader();
-    reader.addEventListener('error', () => window.alert('读取图片失败，请重新选择。'));
-    reader.addEventListener('load', () => {
-      const image = new Image();
-      image.addEventListener('error', () => window.alert('无法打开所选图片。'));
-      image.addEventListener('load', () => {
-        selected.forEach(node => {
-          mind.execCommand('SET_NODE_IMAGE', node, {
-            url: reader.result,
-            title: file.name,
-            width: image.naturalWidth,
-            height: image.naturalHeight
-          });
-        });
-      });
-      image.src = String(reader.result);
+    if (!window.JerryUpload?.uploadFile) {
+      window.alert('上传组件未加载，请刷新编辑器后重试。');
+      return;
+    }
+    const content = document.createElement('p');
+    content.className = 'jx-media-status';
+    content.textContent = '图片上传中…';
+    const overlay = showPanel(shell, '上传图片', content);
+    window.JerryUpload.uploadFile(file, {
+      dir: 'images/posts',
+      onProgress: progress => { content.textContent = `图片上传中 ${progress}%…`; }
+    }).then(result => {
+      if (!result?.ok || !mediaUrl(result.url)) throw new Error(result?.error || '上传服务没有返回有效的图片地址。');
+      setNodeImageFromUrl(mind, selected, result.url, file.name, content);
+    }).catch(error => {
+      content.textContent = `图片上传失败：${error.message}`;
     });
-    reader.readAsDataURL(file);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) overlay.remove();
+    });
   });
   shell.append(picker);
   picker.click();
@@ -331,12 +616,19 @@ async function renderData(data, host, options = {}) {
   tools.className = 'jx-controls jx-simple-tools';
   const stage = document.createElement('div');
   stage.className = 'jx-simple-stage';
+  const orientationHint = document.createElement('div');
+  orientationHint.className = 'jx-orientation-hint';
+  orientationHint.setAttribute('role', 'status');
+  const orientationText = document.createElement('span');
+  orientationText.textContent = '横屏能看到更多导图分支';
+  const dismissHint = button('知道了', '关闭横屏建议', () => orientationHint.remove());
+  orientationHint.append(orientationText, dismissHint);
   const mobileActions = document.createElement('nav');
   mobileActions.className = 'jx-simple-actions';
   mobileActions.setAttribute('aria-label', '导图编辑工具');
   const map = document.createElement('div');
   map.className = 'smm-mind-map-container jx-simple-map';
-  stage.append(map);
+  stage.append(map, orientationHint);
   bar.append(title, tools);
   shell.append(bar, stage);
   host.append(shell);
@@ -347,18 +639,49 @@ async function renderData(data, host, options = {}) {
   const initialData = initial.root?.data
     ? initial.root
     : legacyNodeToSimple(initial.nodeData || {});
+  const compactViewportQuery = window.matchMedia('(max-width: 720px), (hover: none) and (pointer: coarse)');
+  const isCompactViewport = compactViewportQuery.matches;
+  const fitPadding = isCompactViewport ? 18 : 42;
   const mind = new MindMap({
     el: map,
     data: initialData,
     layout: initial.layout || CONSTANTS.LAYOUT.MIND_MAP,
-    theme: initial.theme?.template || initial.theme || 'default',
+    theme: initial.theme?.template || initial.theme || 'classic10',
     themeConfig: initial.theme?.config || {},
     fit: true,
+    fitPadding,
+    minZoomRatio: 25,
+    maxZoomRatio: 400,
+    minTouchZoomScale: 25,
+    maxTouchZoomScale: 400,
+    isLimitMindMapInCanvas: isCompactViewport,
     readonly: options.readonly === true,
     enableCtrlKeyNodeSelection: true
   });
+  const viewportControls = document.createElement('nav');
+  viewportControls.className = 'jx-viewport-controls';
+  viewportControls.setAttribute('aria-label', '画布缩放控制');
+  const zoomOut = button('−', '缩小画布', () => mind.view.narrow());
+  const zoomLevel = document.createElement('span');
+  zoomLevel.className = 'jx-zoom-level';
+  zoomLevel.setAttribute('aria-live', 'polite');
+  const fitButton = button('适配', '重新适配画布', () => mind.view.fit(undefined, false, fitPadding));
+  const zoomIn = button('+', '放大画布', () => mind.view.enlarge());
+  viewportControls.append(zoomOut, zoomLevel, fitButton, zoomIn);
+  stage.append(viewportControls);
+  const updateZoomLevel = () => {
+    zoomLevel.textContent = `${Math.round(mind.view.scale * 100)}%`;
+  };
+  mind.on('scale', updateZoomLevel);
+  updateZoomLevel();
+  const orientationQuery = window.matchMedia('(orientation: portrait)');
+  const refitOnOrientationChange = () => {
+    requestAnimationFrame(() => mind.view.fit(undefined, false, compactViewportQuery.matches ? 18 : 42));
+  };
+  orientationQuery.addEventListener('change', refitOnOrientationChange);
   const state = {
     dispose() {
+      orientationQuery.removeEventListener('change', refitOnOrientationChange);
       mind.destroy();
       shell.remove();
     },
@@ -367,6 +690,7 @@ async function renderData(data, host, options = {}) {
     }
   };
   active.set(host, state);
+  mind.on('node_attachmentClick', node => openNodeAttachment(shell, node));
 
   if (options.editable !== false) {
     const selectedCount = document.createElement('span');
@@ -376,8 +700,11 @@ async function renderData(data, host, options = {}) {
     const layoutPicker = select(layouts, mind.getLayout(), '导图结构', value => mind.setLayout(value));
     const themePicker = select(
       [
-        ['default', '经典默认'],
-        ...themeList.map(item => [item.value, item.name])
+        ['classic10', 'XMind 经典 · 高对比'],
+        ['default', '简洁默认'],
+        ...themeList
+          .filter(item => item.value !== 'classic10')
+          .map(item => [item.value, item.name])
       ],
       mind.getTheme(),
       '主题样式',
@@ -419,6 +746,8 @@ async function renderData(data, host, options = {}) {
       };
       action('节点属性', '编辑节点颜色、形状、标签、备注和链接', () => showNodeProperties(shell, mind));
       action('插入图片', '从本地选择图片插入所选节点', () => addLocalImage(shell, mind));
+      action('已有图片', '从网站素材和媒体库中选择图片', () => showMediaPicker(shell, mind));
+      action('插入视频', '上传视频并添加到所选节点', () => addVideo(shell, mind));
       action('添加概要', '为所选节点添加概要', () => mind.execCommand('ADD_GENERALIZATION'));
       action('关联线', '从所选节点开始绘制关联线', () => mind.associativeLine.createLineFromActiveNode());
       action('展开/折叠', '展开或折叠所选节点', () => {
@@ -441,7 +770,7 @@ async function renderData(data, host, options = {}) {
       selectButtons.forEach(el => { el.disabled = count === 0; });
       const moreItems = shell.querySelectorAll('.jx-action-grid-button');
       moreItems.forEach(el => {
-        if (['节点属性', '插入图片', '添加概要', '关联线', '展开/折叠'].includes(el.textContent)) {
+        if (['节点属性', '插入图片', '已有图片', '插入视频', '添加概要', '关联线', '展开/折叠'].includes(el.textContent)) {
           el.disabled = count === 0;
         }
       });
@@ -473,7 +802,6 @@ async function renderData(data, host, options = {}) {
     refreshSelection();
     shell.append(mobileActions);
   }
-  tools.append(button('适配', '适配画布', () => mind.view.fit()));
   tools.append(button('全屏', '全屏展示', () => {
     if (document.fullscreenElement === shell) document.exitFullscreen();
     else shell.requestFullscreen?.();
@@ -485,8 +813,8 @@ async function renderData(data, host, options = {}) {
 }
 
 window.JerrySimpleMindMap = {
-  createData: title => ({ root: node(title || '中心主题'), layout: CONSTANTS.LAYOUT.MIND_MAP, theme: { template: 'default', config: {} } }),
+  createData: title => ({ root: node(title || '中心主题'), layout: CONSTANTS.LAYOUT.MIND_MAP, theme: { template: 'classic10', config: {} } }),
   renderData,
   clear,
-  templates: templates.map(({ id, name }) => ({ id, name }))
+  templates: templates.map(({ id, name, category }) => ({ id, name, category }))
 };

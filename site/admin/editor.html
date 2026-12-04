@@ -926,7 +926,7 @@ function convertMindElixirData(data){
     data:{text:item.topic||'',...(item.note?{note:item.note}:{}),...(item.hyperlink?{hyperlink:item.hyperlink}:{}),...(Array.isArray(item.tags)?{tag:item.tags}:{})},
     children:(item.children||[]).map(convert)
   });
-  return {root:convert(data.nodeData||{}),layout:'mindMap',theme:{template:'default',config:{}}};
+  return {root:convert(data.nodeData||{}),layout:'mindMap',theme:{template:'classic10',config:{}}};
 }
 function applyContentFormat(){
   const isXmind = document.getElementById('contentFormat').value === 'xmind';
@@ -937,7 +937,7 @@ function applyContentFormat(){
     if(!doc.xmindData && !doc.xmindUrl){
       doc.xmindData = window.JerrySimpleMindMap
         ? JerrySimpleMindMap.createData(title.value.trim() || '中心主题')
-        : {root:{data:{text:title.value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'default',config:{}}};
+        : {root:{data:{text:title.value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'classic10',config:{}}};
       doc.xmindEngine = 'simple-mind-map';
       doc.format = 'xmind';
       document.getElementById('xmindStatus').textContent = '空白导图已创建，双击主题开始编辑';
@@ -1011,7 +1011,7 @@ function createXmind(){
   doc.xmindName='';
   doc.xmindData=window.JerrySimpleMindMap
     ? JerrySimpleMindMap.createData(document.getElementById('title').value.trim()||'中心主题')
-    : {root:{data:{text:document.getElementById('title').value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'default',config:{}}};
+    : {root:{data:{text:document.getElementById('title').value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'classic10',config:{}}};
   doc.xmindEngine='simple-mind-map';
   doc.format='xmind';
   document.getElementById('contentFormat').value='xmind';
