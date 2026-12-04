@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>本地文章编辑器 · Callmiruko</title>
+  <link rel="stylesheet" href="/offline/editor.css">
+  <script src="/assets/lib/marked.min.js"></script>
+  <link rel="stylesheet" href="/assets/simple-mindmap-viewer.css">
+  <link rel="stylesheet" href="/assets/infinite-board-viewer.css">
+  <script src="/assets/simple-mindmap-viewer.js" defer></script>
+  <script src="/assets/infinite-board-viewer.js" defer></script>
+  <script src="/offline/editor.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/blog.html">callmiruko.cc <span>OFFLINE</span></a>
+    <div class="top-actions">
+      <a class="button subtle" href="/blog.html">返回 Blog</a>
+      <button class="button subtle" id="previewArticle" type="button" disabled>预览文章</button>
+      <span class="save-state" id="saveState" role="status">本地存储</span>
+      <button class="button primary" id="saveDraft" type="button">保存草稿</button>
+      <button class="button publish" id="publishArticle" type="button">保存并发布</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="article-list-panel">
+      <div class="list-head">
+        <div>
+          <div class="eyebrow">LOCAL LIBRARY</div>
+          <h1>文章</h1>
+        </div>
+        <button class="button new-button" id="newArticle" type="button" aria-label="新建文章">＋</button>
+      </div>
+      <label class="search-label" for="articleSearch">搜索本地文章</label>
+      <input id="articleSearch" class="search" type="search" placeholder="标题、摘要或分类">
+      <div class="article-list" id="articleList" aria-live="polite"></div>
+    </aside>
+
+    <section class="editor-panel">
+      <div class="article-fields">
+        <label class="format-field" for="contentFormat">
+          <span>文章格式</span>
+          <select id="contentFormat" class="format-select">
+            <option value="markdown">Markdown 文本</option>
+            <option value="xmind">XMind 思维导图</option>
+            <option value="canvas">无限画布</option>
+          </select>
+        </label>
+        <label class="title-field" for="title">
+          <span>文章标题</span>
+          <input id="title" maxlength="300" placeholder="写一个标题..." autocomplete="off">
+        </label>
+        <div class="field-grid">
+          <label for="category"><span>分类</span><input id="category" maxlength="100" placeholder="例如：随笔"></label>
+          <label for="date"><span>日期</span><input id="date" type="date"></label>
+          <label for="slug"><span>短链接（可选）</span><input id="slug" maxlength="120" placeholder="my-article"></label>
+          <label for="tags"><span>标签（逗号分隔）</span><input id="tags" placeholder="写作, 生活"></label>
+        </div>
+        <label for="excerpt"><span>摘要</span><textarea id="excerpt" rows="2" maxlength="2000" placeholder="文章摘要会显示在 Blog 卡片上"></textarea></label>
+        <label for="cover"><span>封面图片地址（可选）</span><input id="cover" placeholder="/images/posts/cover.png"></label>
+      </div>
+
+      <div class="writing-area">
+        <div class="writing-head">
+          <div>
+            <div class="eyebrow">MARKDOWN</div>
+            <h2>正文</h2>
+          </div>
+          <div class="writing-tools">
+            <button class="button subtle" id="openMediaLibrary" type="button">已用图片</button>
+            <label class="button media-button" for="mediaFiles">＋ 添加图片 / 视频</label>
+            <input id="mediaFiles" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple hidden>
+            <div class="mode-switch" role="group" aria-label="编辑与预览模式">
+              <button type="button" class="selected" id="editMode">编辑</button>
+              <button type="button" id="previewMode">预览</button>
+            </div>
+          </div>
+        </div>
+        <div class="drop-hint" id="dropHint">也可以把图片或视频拖到这里</div>
+        <textarea id="markdown" spellcheck="false" placeholder="# 从这里开始写作&#10;&#10;支持 Markdown 格式。"></textarea>
+        <article class="markdown-preview" id="markdownPreview" hidden></article>
+        <div class="visual-editor" id="xmindEditor" hidden></div>
+        <div class="visual-editor" id="canvasEditor" hidden></div>
+      </div>
+      <footer class="editor-footer">
+        <span id="wordCount">0 字</span>
+        <button class="button danger" id="deleteArticle" type="button" hidden>删除本地文章</button>
+      </footer>
+    </section>
+  </main>
+  <dialog class="media-dialog" id="mediaLibrary">
+    <div class="media-dialog-head">
+      <div>
+        <div class="eyebrow">LOCAL IMAGE LIBRARY</div>
+        <h2>已用图片</h2>
+        <p>从现有文章或本机已保存的图片中选择。</p>
+      </div>
+      <button class="button subtle" id="closeMediaLibrary" type="button">关闭</button>
+    </div>
+    <input class="search media-search" id="mediaSearch" type="search" placeholder="搜索文件名或文章标题">
+    <div class="media-grid" id="mediaGrid" aria-live="polite"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
