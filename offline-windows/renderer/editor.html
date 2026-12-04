@@ -6,7 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>本地文章编辑器 · Callmiruko</title>
   <link rel="stylesheet" href="/offline/editor.css">
+  <script src="/offline/offline-runtime.js" defer></script>
   <script src="/assets/lib/marked.min.js"></script>
+  <link rel="stylesheet" href="/assets/xmind-viewer.css">
+  <script src="/assets/xmind-viewer.js" defer></script>
   <link rel="stylesheet" href="/assets/simple-mindmap-viewer.css">
   <link rel="stylesheet" href="/assets/infinite-board-viewer.css">
   <script src="/assets/simple-mindmap-viewer.js" defer></script>
@@ -19,6 +22,7 @@
     <div class="top-actions">
       <a class="button subtle" href="/blog.html">返回 Blog</a>
       <button class="button subtle" id="previewArticle" type="button" disabled>预览文章</button>
+      <button class="button subtle" id="visualFullscreen" type="button" hidden>全屏画布</button>
       <span class="save-state" id="saveState" role="status">本地存储</span>
       <button class="button primary" id="saveDraft" type="button">保存草稿</button>
       <button class="button publish" id="publishArticle" type="button">保存并发布</button>

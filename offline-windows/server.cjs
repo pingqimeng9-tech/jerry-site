@@ -10,6 +10,15 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.html': 'text/html; charset=utf-8',
   '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.zip': 'application/zip',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.jpeg': 'image/jpeg',
   '.jpg': 'image/jpeg',
   '.js': 'text/javascript; charset=utf-8',
@@ -26,15 +35,24 @@ const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_MARKDOWN_LENGTH = 5 * 1024 * 1024;
 const MEDIA_TYPES = {
   '.avif': { contentType: 'image/avif', kind: 'image', maxBytes: 50 * 1024 * 1024 },
+  '.doc': { contentType: 'application/msword', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.docx': { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'file', maxBytes: 100 * 1024 * 1024 },
   '.gif': { contentType: 'image/gif', kind: 'image', maxBytes: 50 * 1024 * 1024 },
   '.jpeg': { contentType: 'image/jpeg', kind: 'image', maxBytes: 50 * 1024 * 1024 },
   '.jpg': { contentType: 'image/jpeg', kind: 'image', maxBytes: 50 * 1024 * 1024 },
   '.m4v': { contentType: 'video/x-m4v', kind: 'video', maxBytes: 300 * 1024 * 1024 },
   '.mov': { contentType: 'video/quicktime', kind: 'video', maxBytes: 300 * 1024 * 1024 },
   '.mp4': { contentType: 'video/mp4', kind: 'video', maxBytes: 300 * 1024 * 1024 },
+  '.pdf': { contentType: 'application/pdf', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.ppt': { contentType: 'application/vnd.ms-powerpoint', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.pptx': { contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', kind: 'file', maxBytes: 100 * 1024 * 1024 },
   '.png': { contentType: 'image/png', kind: 'image', maxBytes: 50 * 1024 * 1024 },
   '.webm': { contentType: 'video/webm', kind: 'video', maxBytes: 300 * 1024 * 1024 },
-  '.webp': { contentType: 'image/webp', kind: 'image', maxBytes: 50 * 1024 * 1024 }
+  '.webp': { contentType: 'image/webp', kind: 'image', maxBytes: 50 * 1024 * 1024 },
+  '.xls': { contentType: 'application/vnd.ms-excel', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.xlsx': { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.txt': { contentType: 'text/plain', kind: 'file', maxBytes: 100 * 1024 * 1024 },
+  '.zip': { contentType: 'application/zip', kind: 'file', maxBytes: 100 * 1024 * 1024 }
 };
 
 function sendJson(res, status, value) {
@@ -434,7 +452,7 @@ function createOfflineServer({ siteDir, dataDir, seedFile = path.join(siteDir, '
 
     if (url.pathname.startsWith('/offline-media/')) {
       const filename = path.basename(url.pathname);
-      if (!/^[\da-f-]{36}\.(?:avif|gif|jpe?g|m4v|mov|mp4|png|webm|webp)$/i.test(filename)) {
+      if (!/^[\da-f-]{36}\.(?:avif|docx?|gif|jpe?g|m4v|mov|mp4|pdf|png|pptx?|webm|webp|xlsx?|txt|zip)$/i.test(filename)) {
         return sendJson(res, 400, { ok: false, error: '本地媒体地址无效' });
       }
       const filePath = path.join(mediaDir, filename);
@@ -446,13 +464,17 @@ function createOfflineServer({ siteDir, dataDir, seedFile = path.join(siteDir, '
       }
       if (!stat.isFile()) return sendJson(res, 404, { ok: false, error: '本地媒体不存在' });
       const contentType = MEDIA_TYPES[path.extname(filename).toLowerCase()].contentType;
-      res.writeHead(200, {
+      const headers = {
         'Cache-Control': 'no-store',
         'Content-Length': stat.size,
         'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self';",
         'Content-Type': contentType,
         'X-Content-Type-Options': 'nosniff'
-      });
+      };
+      if (MEDIA_TYPES[path.extname(filename).toLowerCase()].kind === 'file') {
+        headers['Content-Disposition'] = 'attachment';
+      }
+      res.writeHead(200, headers);
       fs.createReadStream(filePath).pipe(res);
       return;
     }

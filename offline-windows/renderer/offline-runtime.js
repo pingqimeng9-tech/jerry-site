@@ -1,5 +1,24 @@
 (function () {
   const unavailable = async () => ({ ok: false, error: '账号与互动功能在离线版不可用' });
+  window.JerryUpload = {
+    isLocal: true,
+    async uploadFile(file, options = {}) {
+      const response = await fetch(`/api/media/upload?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error(`本地媒体服务返回无效响应（${response.status}）`);
+      }
+      if (!response.ok || !result.ok) throw new Error(result.error || `本地媒体保存失败（${response.status}）`);
+      options.onProgress?.(100);
+      return result;
+    }
+  };
   window.JerrySite = {
     init: async () => null,
     onAuthChange(callback) {

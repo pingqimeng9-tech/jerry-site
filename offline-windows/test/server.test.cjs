@@ -148,6 +148,9 @@ test('local visual article formats persist and reject invalid canvas data', asyn
   const detail = await fetch(`${origin}/api/post?id=${encodeURIComponent(canvas.id)}`).then(response => response.json());
   assert.equal(detail.post.format, 'canvas');
   assert.equal(detail.post.canvasData.items[0].text, '本地想法');
+  const publicPosts = await fetch(`${origin}/api/posts`).then(response => response.json());
+  assert.ok(publicPosts.posts.some(post => post.id === canvas.id && post.format === 'canvas'));
+  assert.ok(publicPosts.posts.some(post => post.id === xmind.id && post.format === 'xmind'));
 });
 
 test('local write endpoints reject cross-origin requests and unknown media types', async t => {
@@ -177,4 +180,15 @@ test('local write endpoints reject cross-origin requests and unknown media types
     body: Buffer.from('not a media file')
   });
   assert.equal(unsupported.status, 415);
+
+  const localDocument = await fetch(`${origin}/api/media/upload?name=reference.pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/pdf' },
+    body: Buffer.from('%PDF local fixture')
+  }).then(response => response.json());
+  assert.equal(localDocument.ok, true);
+  assert.equal(localDocument.kind, 'file');
+  const downloadedDocument = await fetch(`${origin}${localDocument.url}`);
+  assert.equal(downloadedDocument.headers.get('content-type'), 'application/pdf');
+  assert.equal(downloadedDocument.headers.get('content-disposition'), 'attachment');
 });

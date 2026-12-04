@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const offlineDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = path.resolve(offlineDir, '..');
@@ -69,6 +70,17 @@ for (const file of ['editor.html', 'editor.css', 'editor.js', 'offline-runtime.j
     : path.join(offlineAssets, file);
   fs.copyFileSync(path.join(rendererDir, file), destination);
 }
+
+await build({
+  entryPoints: [path.join(repoDir, 'scripts', 'infinite-board-entry.js')],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['es2020'],
+  outfile: path.join(outputSite, 'assets', 'infinite-board-viewer.js'),
+  legalComments: 'external'
+});
 
 const generatedFiles = [];
 function scan(directory) {

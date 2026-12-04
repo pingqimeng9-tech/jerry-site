@@ -156,6 +156,14 @@ import './infinite-board-viewer.css';
     status.className = 'jib-status';
     status.setAttribute('role', 'status');
     shell.append(toolbar, status);
+    const fullscreenButton = control('全屏', '全屏展示无限画布', async () => {
+      try {
+        if (document.fullscreenElement === shell) await document.exitFullscreen();
+        else await shell.requestFullscreen();
+      } catch (error) {
+        setStatus(`无法进入全屏：${error.message}`);
+      }
+    });
     const cardElements = new Map();
     const pointerPositions = new Map();
     const resizeObserver = new ResizeObserver(() => {
@@ -540,7 +548,7 @@ import './infinite-board-viewer.css';
       notifyChange();
     }
 
-    function fitAll() {
+    function fitAll(readable = false) {
       const rect = getRect();
       if (!rect.width || !rect.height) return;
       if (!board.items.length) {
@@ -557,7 +565,8 @@ import './infinite-board-viewer.css';
         const contentWidth = Math.max(1, bounds.maxX - bounds.minX);
         const contentHeight = Math.max(1, bounds.maxY - bounds.minY);
         const availableHeight = rect.height - (editable ? 130 : 36);
-        scale = Math.min(1.15, Math.max(.22, Math.min((rect.width - 80) / contentWidth, availableHeight / contentHeight)));
+        const fittedScale = Math.min((rect.width - 80) / contentWidth, availableHeight / contentHeight);
+        scale = Math.min(1.15, Math.max(readable ? .68 : .22, fittedScale));
         panX = -((bounds.minX + bounds.maxX) / 2) * scale;
         panY = -((bounds.minY + bounds.maxY) / 2) * scale;
       }
@@ -653,7 +662,7 @@ import './infinite-board-viewer.css';
             board.items.push(...next.items);
             board.connections.push(...next.connections);
             renderAll();
-            fitAll();
+            fitAll(true);
             notifyChange();
             overlay.remove();
           });
@@ -923,8 +932,10 @@ import './infinite-board-viewer.css';
       zoomLevel.className = 'jib-zoom-level';
       zoomLevel.textContent = '100%';
       const zoomIn = control('+', '放大画布', () => zoomAt(scale * 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
-      toolbar.append(addNote, addTodo, uploadButton, mediaButton, linkButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, zoomOut, zoomLevel, zoomIn, uploadInput);
+      toolbar.append(addNote, addTodo, uploadButton, mediaButton, linkButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
       selectCard('');
+    } else {
+      toolbar.append(fullscreenButton);
     }
 
     viewport.addEventListener('pointerdown', event => {
@@ -1071,7 +1082,7 @@ import './infinite-board-viewer.css';
     };
     renderAll();
     updateWorld();
-    requestAnimationFrame(() => { if (!disposed) fitAll(); });
+    requestAnimationFrame(() => { if (!disposed) fitAll(true); });
     setStatus(editable ? '拖动画布浏览 · 拖动卡片标题移动 · 双指缩放' : '');
     return state;
   }

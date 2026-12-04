@@ -4,7 +4,7 @@
     'excerpt', 'cover', 'markdown', 'markdownPreview', 'saveState', 'wordCount',
     'toast', 'deleteArticle', 'previewArticle', 'saveDraft', 'publishArticle',
     'newArticle', 'editMode', 'previewMode', 'mediaFiles', 'dropHint', 'contentFormat',
-    'xmindEditor', 'canvasEditor'
+    'xmindEditor', 'canvasEditor', 'visualFullscreen'
     , 'openMediaLibrary', 'mediaLibrary', 'closeMediaLibrary', 'mediaSearch', 'mediaGrid'
   ].map(id => [id, document.getElementById(id)]));
 
@@ -17,6 +17,7 @@
   let canvasData = null;
   let xmindInstance = null;
   let canvasInstance = null;
+  let formatGeneration = 0;
 
   async function request(url, options) {
     const response = await fetch(url, options);
@@ -43,13 +44,17 @@
   }
 
   function clearVisualEditors() {
-    if (typeof xmindInstance?.destroy === 'function') xmindInstance.destroy();
+    if (typeof xmindInstance?.dispose === 'function') xmindInstance.dispose();
     if (typeof canvasInstance?.dispose === 'function') canvasInstance.dispose();
     xmindInstance = null;
     canvasInstance = null;
+    window.JerrySimpleMindMap?.clear(elements.xmindEditor);
+    elements.xmindEditor.replaceChildren();
+    elements.canvasEditor.replaceChildren();
   }
 
   async function applyFormat() {
+    const generation = ++formatGeneration;
     clearVisualEditors();
     const isMarkdown = format === 'markdown';
     const isXmind = format === 'xmind';
@@ -58,6 +63,7 @@
     elements.markdownPreview.hidden = true;
     elements.xmindEditor.hidden = !isXmind;
     elements.canvasEditor.hidden = !isCanvas;
+    elements.visualFullscreen.hidden = !isXmind && !isCanvas;
     document.querySelector('.writing-tools').hidden = !isMarkdown;
     document.getElementById('dropHint').hidden = !isMarkdown;
     document.querySelector('.mode-switch').hidden = !isMarkdown;
@@ -68,7 +74,7 @@
         return;
       }
       if (!xmindData) xmindData = window.JerrySimpleMindMap.createData(elements.title.value.trim() || '中心主题');
-      xmindInstance = await window.JerrySimpleMindMap.renderData(xmindData, elements.xmindEditor, {
+      const instance = await window.JerrySimpleMindMap.renderData(xmindData, elements.xmindEditor, {
         editable: true,
         title: elements.title.value.trim() || '思维导图',
         onChange: data => {
@@ -76,13 +82,15 @@
           setDirty(true);
         }
       });
+      if (generation !== formatGeneration) instance.dispose();
+      else xmindInstance = instance;
     } else if (isCanvas) {
       if (!window.JerryInfiniteBoard) {
         elements.canvasEditor.textContent = '无限画布组件加载失败';
         return;
       }
       if (!canvasData) canvasData = window.JerryInfiniteBoard.createData(elements.title.value.trim() || '我的事业走向');
-      canvasInstance = window.JerryInfiniteBoard.renderData(canvasData, elements.canvasEditor, {
+      const instance = window.JerryInfiniteBoard.renderData(canvasData, elements.canvasEditor, {
         editable: true,
         title: elements.title.value.trim() || '无限画布',
         onChange: data => {
@@ -90,6 +98,8 @@
           setDirty(true);
         }
       });
+      if (generation !== formatGeneration) instance.dispose();
+      else canvasInstance = instance;
     }
   }
 
@@ -116,7 +126,8 @@
       const title = document.createElement('strong');
       title.textContent = post.title || '无标题';
       const meta = document.createElement('small');
-      meta.textContent = `${post.date || ''} · ${post.status === 'draft' ? '草稿' : '已发布'}${post.category ? ` · ${post.category}` : ''}`;
+      const formatLabel = post.format === 'xmind' ? ' · XMind' : post.format === 'canvas' ? ' · 无限画布' : '';
+      meta.textContent = `${post.date || ''} · ${post.status === 'draft' ? '草稿' : '已发布'}${formatLabel}${post.category ? ` · ${post.category}` : ''}`;
       if (post.status === 'draft') meta.classList.add('status-draft');
       button.append(title, meta);
       button.addEventListener('click', () => openPost(post.id));
@@ -395,6 +406,19 @@
     format = elements.contentFormat.value;
     setDirty(true);
     applyFormat();
+  });
+  elements.visualFullscreen.addEventListener('click', async () => {
+    const host = format === 'xmind' ? elements.xmindEditor : format === 'canvas' ? elements.canvasEditor : null;
+    if (!host) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await host.requestFullscreen();
+    } catch (error) {
+      showToast(`无法进入全屏：${error.message}`);
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    elements.visualFullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏画布';
   });
   const writingArea = document.querySelector('.writing-area');
   writingArea.addEventListener('dragover', event => {

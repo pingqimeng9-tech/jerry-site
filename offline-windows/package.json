@@ -1,6 +1,6 @@
 {
   "name": "callmiruko-offline",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "Independent offline Windows blog and editor for callmiruko.cc",
   "main": "main.cjs",
@@ -15,7 +15,8 @@
   },
   "devDependencies": {
     "electron": "22.3.27",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
   },
   "build": {
     "appId": "cc.callmiruko.offline",
