@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 test('infinite board: distinct node types + website metadata preview', async ({ page, isMobile }) => {
   test.skip(isMobile, '画布交互主流程仅在桌面端验证');
-  await page.route('**/api/linkmeta*', route => route.fulfill({
+  await page.route('**/api/assist*', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
@@ -56,7 +56,7 @@ test('infinite board: distinct node types + website metadata preview', async ({ 
 });
 
 test('infinite board: link meta endpoint returns data', async ({ request }) => {
-  const res = await request.get('/api/linkmeta?url=https%3A%2F%2Fexample.com');
+  const res = await request.get('/api/assist?do=linkmeta&url=https%3A%2F%2Fexample.com');
   expect(res.ok()).toBeTruthy();
   const data = await res.json();
   expect(data.ok).toBe(true);
@@ -65,7 +65,7 @@ test('infinite board: link meta endpoint returns data', async ({ request }) => {
 });
 
 test('infinite board: link meta endpoint blocks private IPs', async ({ request }) => {
-  const res = await request.get('/api/linkmeta?url=http%3A%2F%2F127.0.0.1%3A5858');
+  const res = await request.get('/api/assist?do=linkmeta&url=http%3A%2F%2F127.0.0.1%3A5858');
   const data = await res.json();
   expect(data.ok).toBe(false);
   expect(data.error).toContain('内网');

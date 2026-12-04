@@ -1200,7 +1200,7 @@ import {
           };
           submit.disabled = true;
           submit.textContent = '正在读取网站信息…';
-          fetch('/api/linkmeta?url=' + encodeURIComponent(href))
+          fetch('/api/assist?do=linkmeta&url=' + encodeURIComponent(href))
             .then(async response => {
               const data = await response.json();
               if (!data || data.ok !== true) throw new Error(data?.error || '读取失败');
@@ -1216,7 +1216,7 @@ import {
     function refreshLinkMeta(item) {
       if (!item?.url) return;
       setStatus('正在刷新网站信息…');
-      fetch('/api/linkmeta?url=' + encodeURIComponent(item.url))
+      fetch('/api/assist?do=linkmeta&url=' + encodeURIComponent(item.url))
         .then(async response => {
           const data = await response.json();
           if (!data || data.ok !== true) throw new Error(data?.error || '读取失败');

@@ -303,16 +303,6 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/media/library') {
     return send(res, 200, { ok: true, images: localMediaLibrary() });
   }
-  if (req.method === 'GET' && pathname === '/api/linkmeta') {
-    const target = new URL(req.url, 'http://x').searchParams.get('url') || '';
-    try {
-      const { fetchLinkMeta } = require('./lib/link-meta.js');
-      const meta = await fetchLinkMeta(target);
-      return send(res, 200, meta);
-    } catch (e) {
-      return send(res, 200, { ok: false, error: e.message || '无法读取该网站信息' });
-    }
-  }
   // 公开列表（仅已发布，供 blog.html）
   if (req.method === 'GET' && pathname === '/api/posts') {
     const store = readStore();
@@ -833,6 +823,16 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/assist' && assistDo === 'ping') {
     const ai = readSiteConfig().aiCat || {};
     return send(res, 200, { ok: true, chatReady: !!(ai.enabled && ai.apiKey), musicReady: true });
+  }
+  if (req.method === 'GET' && pathname === '/api/assist' && assistDo === 'linkmeta') {
+    const target = new URL(req.url, 'http://x').searchParams.get('url') || '';
+    try {
+      const { fetchLinkMeta } = require('./lib/link-meta.js');
+      const meta = await fetchLinkMeta(target);
+      return send(res, 200, meta);
+    } catch (e) {
+      return send(res, 200, { ok: false, error: e.message || '无法读取该网站信息' });
+    }
   }
   if (req.method === 'POST' && (pathname === '/api/chat' || (pathname === '/api/assist' && assistDo === 'chat'))) {
     const body = await readBody(req, 2e6).catch(() => ({}));

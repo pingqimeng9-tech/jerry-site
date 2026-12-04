@@ -8,6 +8,7 @@
 // 登录所需环境变量：RESEND_API_KEY、ADMIN_EMAIL
 // 可选：ADMIN_SESSION_SECRET（未配置时从 GITHUB_TOKEN / RESEND_API_KEY 派生）
 const { adminEmails, authSecret, authReady, issueOtp, readOtp, issueSession, isAdmin } = require('../lib/admin-auth');
+const { fetchLinkMeta } = require('../lib/link-meta');
 
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_ATTEMPTS = 5;
@@ -233,6 +234,18 @@ async function handleVerifyCode(req, res) {
   res.status(200).json({ ok: true, session: issueSession(email), email });
 }
 
+async function handleLinkMeta(req, res) {
+  const url = ((req.query && req.query.url) || '').trim();
+  if (!url) return res.status(400).json({ ok: false, error: '缺少 url 参数' });
+  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate');
+  try {
+    const meta = await fetchLinkMeta(url);
+    res.status(200).json(meta);
+  } catch (e) {
+    res.status(200).json({ ok: false, error: e.message || '无法读取该网站信息' });
+  }
+}
+
 module.exports = async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -250,6 +263,7 @@ module.exports = async (req, res) => {
     if (doWhat === 'search' && req.method === 'GET') return await handleSearch(req, res);
     if (doWhat === 'playlist' && req.method === 'GET') return await handlePlaylist(req, res);
     if (doWhat === 'lyric' && req.method === 'GET') return await handleLyric(req, res);
+    if (doWhat === 'linkmeta' && req.method === 'GET') return await handleLinkMeta(req, res);
     if (doWhat === 'chat' && req.method === 'POST') return await handleChat(req, res);
     if (doWhat === 'send-code' && req.method === 'POST') return await handleSendCode(req, res);
     if (doWhat === 'verify-code' && req.method === 'POST') return await handleVerifyCode(req, res);
