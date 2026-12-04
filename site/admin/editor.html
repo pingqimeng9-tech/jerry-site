@@ -31,15 +31,64 @@
   .pic-library-card span{display:block;overflow:hidden;margin-top:5px;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
   .pic-library-status{margin:8px 0;color:var(--muted);font-size:11px}
   @media(max-width:640px){.editor-format-row{align-items:flex-start;flex-direction:column;gap:6px}}
+  .xmind-only{display:none}
+  body.xmind-mode .editor-shell{height:100vh;height:100dvh}
+  body.xmind-mode .editor-top{position:relative;z-index:240;min-height:62px;padding:8px 16px;gap:8px}
+  body.xmind-mode .editor-top h1,
+  body.xmind-mode .editor-format-row,
+  body.xmind-mode #titleSlot,
+  body.xmind-mode #toolbar,
+  body.xmind-mode #body,
+  body.xmind-mode #imgCtx{display:none!important}
+  body.xmind-mode .editor-top .right{gap:7px}
+  body.xmind-mode .editor-top .right .kbd-hint,
+  body.xmind-mode .editor-top .right #saveState,
+  body.xmind-mode .editor-top .right #btnDraft{display:none}
+  body.xmind-mode .editor-top .xmind-only{display:inline-flex}
+  body.xmind-mode #xmindStatus{max-width:180px;overflow:hidden;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+  body.xmind-mode .editor-main{display:block;min-height:0;padding:0;overflow:hidden}
+  body.xmind-mode .editor-section{display:flex;width:100%;height:100%;padding:0;overflow:hidden;border:0;border-radius:0}
+  body.xmind-mode #xmindEditor{display:flex;flex:1;min-height:0;flex-direction:column}
+  body.xmind-mode #xmindEditorPreview{display:flex;flex:1;min-height:0;margin:0!important}
+  body.xmind-mode #xmindEditorPreview .jx-shell{width:100%;height:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
+  body.xmind-mode #xmindEditorPreview .jx-head{position:absolute;top:8px;right:12px;min-height:0;padding:0;border:0;background:transparent}
+  body.xmind-mode #xmindEditorPreview .jx-file-title{display:none}
+  body.xmind-mode .xmind-title-field #title{width:100%;padding:10px 12px;font-size:15px}
+  body.xmind-mode .aside{position:fixed;inset:0 0 0 auto;z-index:260;width:min(88vw,360px);transform:translateX(102%);transition:transform .26s ease;border-radius:0;box-shadow:-24px 0 70px rgba(0,0,0,.6)}
+  body.xmind-mode.aside-open .aside{transform:translateX(0)}
+  body.xmind-mode .aside-mask{display:block;position:fixed;inset:0;z-index:250;background:rgba(8,6,18,.58);opacity:0;pointer-events:none;transition:opacity .26s ease}
+  body.xmind-mode.aside-open .aside-mask{opacity:1;pointer-events:auto}
+  body.xmind-mode .ne-aside-toggle{display:inline-flex}
+  @media(max-width:720px){
+    body.xmind-mode .editor-shell{height:100dvh;min-height:0;overflow:hidden}
+    body.xmind-mode .editor-top{flex-wrap:wrap;padding:6px 8px;gap:5px}
+    body.xmind-mode .editor-top>.btn:first-child{padding:7px 9px}
+    body.xmind-mode .editor-top .right{flex:1;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+    body.xmind-mode .editor-top .right .kbd-hint,
+    body.xmind-mode .editor-top .right #saveState,
+    body.xmind-mode .editor-top .right #xmindStatus{display:none}
+    body.xmind-mode .editor-top .right .btn{min-height:34px;padding:6px 8px;font-size:11px}
+    body.xmind-mode .editor-top .right .tb-select{max-width:125px;padding:5px;font-size:10px}
+    body.xmind-mode .editor-main{height:auto;flex:1;padding:0;overflow:hidden}
+    body.xmind-mode .aside{width:min(88vw,360px)}
+  }
 </style>
 </head>
 <body>
 <div class="editor-shell">
   <div class="editor-top">
     <a class="btn ghost" href="./index.html">← 控制台</a>
-    <button type="button" class="btn ghost ne-aside-toggle" id="asideToggle" onclick="document.body.classList.add('aside-open')">⚙️ 属性</button>
+    <button type="button" class="btn ghost ne-aside-toggle" id="asideToggle" onclick="document.body.classList.toggle('aside-open')">⚙️ 属性</button>
     <h1><span class="kicker" style="margin:0">Editor</span><span id="topTitle" class="dim" style="font-weight:600;font-size:13px">新建文章</span></h1>
     <div class="right">
+      <select id="contentFormat" class="tb-select" aria-label="内容类型">
+        <option value="markdown">文章文本 · Markdown</option>
+        <option value="xmind">思维导图 · XMind</option>
+      </select>
+      <button type="button" class="btn ghost xmind-only" id="xmindNew">＋ 新建导图</button>
+      <button type="button" class="btn ghost xmind-only" id="xmindChoose">导入 .xmind</button>
+      <span class="dim mono xmind-only" id="xmindStatus" role="status">尚未上传 XMind 文件</span>
+      <input type="file" id="xmindFile" accept=".xmind,application/zip" hidden>
       <span class="kbd-hint mono">Ctrl+S 草稿 · Ctrl+Enter 发布</span>
       <span class="dim mono" style="font-size:11px" id="saveState"></span>
       <button class="btn ghost" id="btnPreview">👁 预览</button>
@@ -51,28 +100,13 @@
   <div class="editor-main">
     <section class="editor-section glass">
       <div class="editor-format-row">
-        <label for="contentFormat">内容类型</label>
-        <select id="contentFormat">
-          <option value="markdown">文章文本 · Markdown</option>
-          <option value="xmind">思维导图 · XMind</option>
-        </select>
         <span class="dim" style="font-size:11px">普通文章内容保持原有编辑方式</span>
       </div>
-      <input id="title" class="title-input" placeholder="文章大标题..." />
+      <div id="titleSlot"><input id="title" class="title-input" placeholder="文章大标题..." /></div>
       <div class="toolbar" id="toolbar"></div>
       <div id="body" class="editor-body" contenteditable="true"></div>
       <div id="xmindEditor" class="xmind-editor" hidden>
-        <div class="xmind-drop" id="xmindDrop">
-          <strong>🧠 新建或导入 XMind</strong>
-          <span class="dim" style="font-size:11px">新建空白图，或导入现有 .xmind；双击主题编辑，右键添加分支</span>
-          <div class="xmind-editor-actions">
-            <button type="button" class="btn primary" id="xmindNew">＋ 新建空白图</button>
-            <button type="button" class="btn ghost" id="xmindChoose">导入 .xmind</button>
-            <span id="xmindStatus">尚未上传 XMind 文件</span>
-          </div>
-          <input type="file" id="xmindFile" accept=".xmind,application/zip" hidden>
-        </div>
-        <div id="xmindEditorPreview" style="margin-top:14px"></div>
+        <div id="xmindEditorPreview"></div>
       </div>
       <div class="img-ctx" id="imgCtx">
         <span class="dim mono" style="font-size:10px;align-self:center">宽度</span>
@@ -92,6 +126,10 @@
       <div class="mm">
         <div class="mm-head"><div><div class="mode" id="modeTag">post · 本地</div><h2>属性设置</h2></div><button type="button" class="mm-close" id="asideClose" onclick="document.body.classList.remove('aside-open')">✕</button></div>
         <div class="mm-body">
+          <div class="field xmind-title-field">
+            <label class="l-cat" for="title"><i></i>文章标题</label>
+            <div id="xmindTitleAnchor"></div>
+          </div>
           <div class="field">
             <label class="l-cat"><i></i>分类 Category</label>
             <input id="category" list="catList" placeholder="例如：随笔 / 技术 / 生活">
@@ -215,7 +253,7 @@
 <script>
 const qs = new URLSearchParams(location.search);
 const searchId = (qs.get('id') || 'new');
-let doc = { id: searchId==='new' ? null : searchId, title:'', category:'', cover:'', excerpt:'', thumb:'', slug:'', date:'', tags:[], markdown:'', format:'markdown', xmindUrl:'', xmindName:'', xmindData:null, status:'draft' };
+let doc = { id: searchId==='new' ? null : searchId, title:'', category:'', cover:'', excerpt:'', thumb:'', slug:'', date:'', tags:[], markdown:'', format:'markdown', xmindUrl:'', xmindName:'', xmindData:null, xmindEngine:'simple-mind-map', status:'draft' };
 const st = { dirty:false, imgTarget:'editor', lastUrl:'', colorMode:'text', deploying:false, mediaImages:null };
 
 // ---------- 取色器 ----------
@@ -828,6 +866,32 @@ function isOnlineCms(){
 }
 let xmindPreviewGeneration = 0;
 let xmindEditorInstance = null;
+let xmindUrlLoadGeneration = 0;
+let simpleMindMapScriptPromise = null;
+function loadSimpleMindMapViewer(){
+  if(window.JerrySimpleMindMap) return Promise.resolve();
+  if(!simpleMindMapScriptPromise){
+    const stylesheet=new Promise((resolve,reject)=>{
+      if(document.getElementById('simple-mindmap-viewer-css')) return resolve();
+      const link=document.createElement('link');
+      link.id='simple-mindmap-viewer-css';
+      link.rel='stylesheet';
+      link.href='/assets/simple-mindmap-viewer.css';
+      link.onload=resolve;
+      link.onerror=()=>reject(new Error('高级导图样式加载失败'));
+      document.head.append(link);
+    });
+    const script=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='/assets/simple-mindmap-viewer.js';
+      script.onload=()=>window.JerrySimpleMindMap?resolve():reject(new Error('高级导图组件未正确初始化'));
+      script.onerror=()=>reject(new Error('高级导图组件加载失败'));
+      document.head.append(script);
+    });
+    simpleMindMapScriptPromise = Promise.all([stylesheet,script]).catch(error=>{ simpleMindMapScriptPromise=null; throw error; });
+  }
+  return simpleMindMapScriptPromise;
+}
 function clearXmindEditor(){
   xmindPreviewGeneration++;
   xmindEditorInstance = null;
@@ -839,46 +903,77 @@ async function showXmindEditor(data){
   const generation=++xmindPreviewGeneration;
   if(!data) return;
   try{
-    const instance=await JerryXMind.renderData(data,host,{
-      editable:true,
-      title:'正在编辑思维导图',
-      onChange(updated){
-        if(generation!==xmindPreviewGeneration)return;
-        doc.xmindData=updated;
-        markDirty();
-      }
-    });
+    const onChange=updated=>{
+      if(generation!==xmindPreviewGeneration)return;
+      doc.xmindData=updated;
+      doc.xmindEngine=data.root?'simple-mind-map':'mind-elixir';
+      markDirty();
+    };
+    let instance;
+    if(data.root){
+      await loadSimpleMindMapViewer();
+      if(generation!==xmindPreviewGeneration)return;
+      instance=await JerrySimpleMindMap.renderData(data,host,{editable:true,title:doc.title||'思维导图',onChange});
+    }else{
+      instance=await JerryXMind.renderData(data,host,{editable:true,title:'正在编辑思维导图',onChange});
+    }
     if(generation===xmindPreviewGeneration)xmindEditorInstance=instance;
     else instance.dispose();
   }catch(e){ toast('思维导图无法打开：'+e.message); }
 }
+function convertMindElixirData(data){
+  const convert=item=>({
+    data:{text:item.topic||'',...(item.note?{note:item.note}:{}),...(item.hyperlink?{hyperlink:item.hyperlink}:{}),...(Array.isArray(item.tags)?{tag:item.tags}:{})},
+    children:(item.children||[]).map(convert)
+  });
+  return {root:convert(data.nodeData||{}),layout:'mindMap',theme:{template:'default',config:{}}};
+}
 function applyContentFormat(){
   const isXmind = document.getElementById('contentFormat').value === 'xmind';
+  const title = document.getElementById('title');
+  document.body.classList.toggle('xmind-mode', isXmind);
+  if(isXmind){
+    document.getElementById('xmindTitleAnchor').append(title);
+    if(!doc.xmindData && !doc.xmindUrl){
+      doc.xmindData = window.JerrySimpleMindMap
+        ? JerrySimpleMindMap.createData(title.value.trim() || '中心主题')
+        : {root:{data:{text:title.value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'default',config:{}}};
+      doc.xmindEngine = 'simple-mind-map';
+      doc.format = 'xmind';
+      document.getElementById('xmindStatus').textContent = '空白导图已创建，双击主题开始编辑';
+    }
+  }else{
+    document.body.classList.remove('aside-open');
+    document.getElementById('titleSlot').append(title);
+  }
   document.getElementById('toolbar').hidden = isXmind;
   document.getElementById('body').hidden = isXmind;
   document.getElementById('imgCtx').hidden = isXmind;
   document.getElementById('xmindEditor').hidden = !isXmind;
-  if(isXmind && !doc.xmindUrl && !doc.xmindData && !document.getElementById('xmindStatus').textContent.includes('解析')){
-    document.getElementById('xmindStatus').textContent = '尚未上传 XMind 文件';
-  }
   if(isXmind && doc.xmindData && !xmindEditorInstance) showXmindEditor(doc.xmindData);
+  if(isXmind && doc.xmindUrl && !doc.xmindData) loadXmindUrlForEditing(doc.xmindUrl, doc.xmindName);
   setMode();
 }
-async function showXmindPreview(url, name){
-  const host = document.getElementById('xmindEditorPreview');
-  const generation = ++xmindPreviewGeneration;
-  if(!url){ window.JerryXMind?.clear(host); return; }
-  document.getElementById('xmindStatus').textContent = '正在加载并校验 XMind 文件…';
+async function loadXmindUrlForEditing(url, name){
+  const generation = ++xmindUrlLoadGeneration;
+  document.getElementById('xmindStatus').textContent = '正在导入思维导图…';
   try{
-    await JerryXMind.renderUrl(url, host, { preview:true, title:name || doc.title });
-    if(generation === xmindPreviewGeneration){
-      document.getElementById('xmindStatus').textContent = '当前文件：' + (name || 'XMind 思维导图');
-    }
+    const response = await fetch(url);
+    if(!response.ok) throw new Error(`XMind 文件加载失败（HTTP ${response.status}）`);
+    const blob = await response.blob();
+    const filename = name || decodeURIComponent((url.split('/').pop() || 'map.xmind').split('?')[0]);
+    const imported = await JerryXMind.importFile(new File([blob], filename, { type:blob.type || 'application/zip' }));
+    if(generation !== xmindUrlLoadGeneration || document.getElementById('contentFormat').value !== 'xmind') return;
+    doc.xmindData = convertMindElixirData(imported.data);
+    doc.xmindUrl = '';
+    doc.xmindName = filename;
+    doc.xmindEngine = 'simple-mind-map';
+    await showXmindEditor(doc.xmindData);
+    document.getElementById('xmindStatus').textContent = `已载入：${filename}${imported.sheetCount>1?'（编辑第一张工作表）':''}`;
   }catch(e){
-    if(generation === xmindPreviewGeneration){
-      document.getElementById('xmindStatus').textContent = '预览失败：' + e.message;
-      toast('XMind 预览失败：' + e.message);
-    }
+    if(generation !== xmindUrlLoadGeneration) return;
+    document.getElementById('xmindStatus').textContent = '载入失败：' + e.message;
+    toast('XMind 导入失败：' + e.message);
   }
 }
 async function chooseXmindFile(file){
@@ -895,9 +990,10 @@ async function chooseXmindFile(file){
   status.textContent = '正在导入第一张工作表…';
   try{
     const imported=await JerryXMind.importFile(file);
-    doc.xmindData=imported.data;
+    doc.xmindData=convertMindElixirData(imported.data);
     doc.xmindUrl='';
     doc.xmindName = file.name;
+    doc.xmindEngine = 'simple-mind-map';
     doc.format = 'xmind';
     await showXmindEditor(doc.xmindData);
     status.textContent = `已导入：${file.name}${imported.sheetCount>1?'（仅导入第一张工作表）':''}。保存草稿或发布即可。`;
@@ -913,7 +1009,10 @@ async function chooseXmindFile(file){
 function createXmind(){
   doc.xmindUrl='';
   doc.xmindName='';
-  doc.xmindData=JerryXMind.createData(document.getElementById('title').value.trim()||'中心主题');
+  doc.xmindData=window.JerrySimpleMindMap
+    ? JerrySimpleMindMap.createData(document.getElementById('title').value.trim()||'中心主题')
+    : {root:{data:{text:document.getElementById('title').value.trim()||'中心主题'},children:[]},layout:'mindMap',theme:{template:'default',config:{}}};
+  doc.xmindEngine='simple-mind-map';
   doc.format='xmind';
   document.getElementById('contentFormat').value='xmind';
   applyContentFormat();
@@ -929,7 +1028,7 @@ async function load(){
     const data = await res.json();
     if(!data.ok){ toast(data.error||'加载失败'); return; }
     const p = data.post;
-    doc = {...doc, id:p.id, slug:p.slug||(p.id||'').split('_').pop(), title:p.title, category:p.category, cover:p.cover, excerpt:p.excerpt, date:p.date, tags:p.tags||[], markdown:p.markdown||'', format:p.format==='xmind'?'xmind':'markdown', xmindUrl:p.xmindUrl||'', xmindName:p.xmindName||'', xmindData:p.xmindData||null, status:p.status||'draft'};
+    doc = {...doc, id:p.id, slug:p.slug||(p.id||'').split('_').pop(), title:p.title, category:p.category, cover:p.cover, excerpt:p.excerpt, date:p.date, tags:p.tags||[], markdown:p.markdown||'', format:p.format==='xmind'?'xmind':'markdown', xmindUrl:p.xmindUrl||'', xmindName:p.xmindName||'', xmindData:p.xmindData||null, xmindEngine:p.xmindEngine||(p.xmindData?.root?'simple-mind-map':'mind-elixir'), status:p.status||'draft'};
     document.getElementById('title').value = p.title||'';
     document.getElementById('category').value = p.category||'';
     document.getElementById('cover').value = p.cover||'';
@@ -942,10 +1041,6 @@ async function load(){
     body.innerHTML = mdToHtml(p.markdown) || '<p><br></p>';
     document.getElementById('contentFormat').value = doc.format;
     applyContentFormat();
-    if(doc.format === 'xmind') {
-      if(doc.xmindData) showXmindEditor(doc.xmindData);
-      else if(doc.xmindUrl) showXmindPreview(doc.xmindUrl, doc.xmindName);
-    }
     if(window.__ne && window.__ne.setAnnotations) window.__ne.setAnnotations(p.annotations || []);
     renderTags(); syncCover(false); setMode(); clean();
     if(window.__jerrySiteEmbedScan) window.__jerrySiteEmbedScan();
@@ -1295,11 +1390,6 @@ document.getElementById('contentFormat').addEventListener('change',()=>{
 });
 document.getElementById('xmindChoose').addEventListener('click',()=>document.getElementById('xmindFile').click());
 document.getElementById('xmindFile').addEventListener('change',e=>chooseXmindFile(e.target.files&&e.target.files[0]));
-document.getElementById('xmindDrop').addEventListener('dragover',e=>{e.preventDefault();e.currentTarget.classList.add('dragover');});
-document.getElementById('xmindDrop').addEventListener('dragleave',e=>e.currentTarget.classList.remove('dragover'));
-document.getElementById('xmindDrop').addEventListener('drop',e=>{
-  e.preventDefault();e.currentTarget.classList.remove('dragover');chooseXmindFile(e.dataTransfer.files&&e.dataTransfer.files[0]);
-});
 load();
 
 fetch('/api/admin/posts',{method:'POST'}).then(r=>r.json()).then(d=>{

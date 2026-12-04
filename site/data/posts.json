@@ -1,6 +1,155 @@
 {
   "posts": [
     {
+      "id": "xmind_immersive_showcase_20261204",
+      "slug": "xmind-features-demo",
+      "title": "XMind 在线功能演示：模板、主题与全屏编辑",
+      "category": "思维导图",
+      "date": "2026-12-04",
+      "excerpt": "试用模板库、主题与结构切换、节点编辑、搜索和导出，并在沉浸式全屏画布中浏览整张导图。",
+      "tags": [
+        "XMind",
+        "功能演示",
+        "模板库"
+      ],
+      "format": "xmind",
+      "xmindName": "XMind 在线功能演示",
+      "xmindEngine": "simple-mind-map",
+      "xmindData": {
+        "root": {
+          "data": {
+            "text": "XMind 在线功能演示"
+          },
+          "children": [
+            {
+              "data": {
+                "text": "模板库"
+              },
+              "children": [
+                {
+                  "data": {
+                    "text": "项目规划"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "学习笔记"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "会议纪要与文章大纲"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "data": {
+                "text": "外观与布局"
+              },
+              "children": [
+                {
+                  "data": {
+                    "text": "预设主题库"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "思维导图、组织图、时间轴、鱼骨图"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "data": {
+                "text": "编辑操作"
+              },
+              "children": [
+                {
+                  "data": {
+                    "text": "双击节点编辑，拖动重排"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "快捷键撤销重做、多选"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "关系线、备注、公式和富文本"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "data": {
+                "text": "查找与导出"
+              },
+              "children": [
+                {
+                  "data": {
+                    "text": "搜索节点"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "导出 PNG、XMind、PDF"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "data": {
+                "text": "沉浸式阅读"
+              },
+              "children": [
+                {
+                  "data": {
+                    "text": "隐藏文章装饰与侧栏"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "导图铺满导航栏下方画布"
+                  },
+                  "children": []
+                },
+                {
+                  "data": {
+                    "text": "工具栏可进入浏览器全屏"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        "layout": "mindMap",
+        "theme": {
+          "template": "default",
+          "config": {}
+        }
+      },
+      "markdown": "",
+      "annotations": [],
+      "views": 0,
+      "status": "published",
+      "createdAt": "2026-12-04T02:45:00.000Z",
+      "updatedAt": "2026-12-04T02:45:00.000Z"
+    },
+    {
       "id": "xmind_demo_20261203",
       "slug": "xmind-demo",
       "title": "XMind 预览：从想法到网站上线",

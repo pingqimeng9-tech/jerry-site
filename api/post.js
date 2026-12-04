@@ -14,5 +14,5 @@ module.exports = async (req, res) => {
     ? x.id===id
     : (x.slug===slug || slugOf(x)===slug || x.id===slug || x.id.endsWith('_'+slug) || x.id.endsWith('-'+slug)));
   if(!p) return res.status(200).json({ok:false,error:'文章不存在'});
-  res.status(200).json({ok:true,post:{id:p.id,slug:slugOf(p),title:p.title||'',date:p.date||null,category:p.category||null,excerpt:p.excerpt||'',tags:Array.isArray(p.tags)?p.tags:[],status:p.status||'draft',views:p.views||0,cover:p.cover||null,format:p.format==='xmind'?'xmind':'markdown',xmindUrl:p.format==='xmind'?(p.xmindUrl||''):'',xmindName:p.xmindName||'',xmindData:p.format==='xmind'?(p.xmindData||null):null,markdown:p.markdown||'',annotations:Array.isArray(p.annotations)?p.annotations:[]}});
+  res.status(200).json({ok:true,post:{id:p.id,slug:slugOf(p),title:p.title||'',date:p.date||null,category:p.category||null,excerpt:p.excerpt||'',tags:Array.isArray(p.tags)?p.tags:[],status:p.status||'draft',views:p.views||0,cover:p.cover||null,format:p.format==='xmind'?'xmind':'markdown',xmindUrl:p.format==='xmind'?(p.xmindUrl||''):'',xmindName:p.xmindName||'',xmindEngine:p.xmindEngine||(p.xmindData&&p.xmindData.root?'simple-mind-map':'mind-elixir'),xmindData:p.format==='xmind'?(p.xmindData||null):null,markdown:p.markdown||'',annotations:Array.isArray(p.annotations)?p.annotations:[]}});
 };

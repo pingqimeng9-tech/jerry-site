@@ -7,7 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:e2e": "playwright test",
     "test:cms-xmind": "node --test tests/cms-xmind.test.mjs",
-    "build:xmind-viewer": "node scripts/build-xmind-viewer.mjs",
+    "build:xmind-viewer": "node scripts/build-xmind-viewer.mjs && node scripts/build-simple-mindmap-viewer.mjs",
     "gen:templates": "node scripts/gen-templates-manifest.js",
     "sync:music": "node scripts/fetch-netease-playlist.mjs",
     "render:demos": "cd motion && npx remotion render src/index.tsx FolderDemo ../site/videos/demos/folder-demo.mp4 --codec=h264 --overwrite --crf=23 && npx remotion render src/index.tsx TocDemo ../site/videos/demos/toc-demo.mp4 --codec=h264 --overwrite --crf=23 && npx remotion render src/index.tsx ViewDemo ../site/videos/demos/view-demo.mp4 --codec=h264 --overwrite --crf=23"
@@ -19,7 +19,9 @@
     "@neteasecloudmusicapienhanced/api": "^4.41.1",
     "@notionhq/client": "^5.22.0",
     "@supabase/supabase-js": "^2.120.0",
-    "notion-to-md": "^3.1.9"
+    "notion-to-md": "^3.1.9",
+    "simple-mind-map": "^0.14.0-fix.3",
+    "simple-mind-map-plugin-themes": "^1.0.1"
   },
   "devDependencies": {
     "@mind-elixir/import-xmind": "^1.0.8",

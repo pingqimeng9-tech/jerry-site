@@ -432,6 +432,43 @@
     .side-col{ flex-direction:column; }
     .side-col > *{ flex-basis:auto; }
   }
+  body.xmind-reading-mode{height:100vh;height:100dvh;min-height:0;overflow:hidden;background:#101222}
+  body.xmind-reading-mode #bg-carousel,
+  body.xmind-reading-mode #readProgress,
+  body.xmind-reading-mode #mobile-action-dock,
+  body.xmind-reading-mode #pet-wrap,
+  body.xmind-reading-mode #statusPanel,
+  body.xmind-reading-mode #backpack-mask,
+  body.xmind-reading-mode #pocket-space-mask,
+  body.xmind-reading-mode #shop-mask,
+  body.xmind-reading-mode #drag-food-ghost,
+  body.xmind-reading-mode #space-smoke-fx,
+  body.xmind-reading-mode #pomodoro-mask,
+  body.xmind-reading-mode #pocket-space-fullscreen{display:none!important}
+  body.xmind-reading-mode nav{height:60px;padding:8px 18px;gap:12px}
+  body.xmind-reading-mode #jerry-auth-slot{display:none}
+  #xmindNavTitle{display:none;min-width:0;flex:1;overflow:hidden;color:#f5f4ff;font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+  body.xmind-reading-mode #xmindNavTitle:not([hidden]){display:block}
+  body.xmind-reading-mode .shell{display:block;width:100%;max-width:none;height:calc(100vh - 60px);height:calc(100dvh - 60px);margin:0;padding:0;overflow:hidden}
+  body.xmind-reading-mode #sideLeft,
+  body.xmind-reading-mode #sideRight{display:none!important}
+  body.xmind-reading-mode #article-container{width:100%;height:100%;min-height:0;margin:0;padding:0;overflow:hidden;background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none}
+  body.xmind-reading-mode #article-container > .breadcrumb,
+  body.xmind-reading-mode #article-container > .cover-banner,
+  body.xmind-reading-mode #article-container > .a-title-row,
+  body.xmind-reading-mode #article-container > .a-meta,
+  body.xmind-reading-mode #article-container > .cmt-sec{display:none!important}
+  body.xmind-reading-mode #article-container > .a-body{width:100%;height:100%;margin:0;padding:0;overflow:hidden}
+  body.xmind-reading-mode #xmindPostViewer{width:100%;height:100%}
+  body.xmind-reading-mode #xmindPostViewer .jx-shell{width:100%;height:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
+  body.xmind-reading-mode #xmindPostViewer .jx-head{position:absolute;top:8px;right:12px;min-height:0;padding:0;border:0;background:transparent}
+  body.xmind-reading-mode #xmindPostViewer .jx-file-title{display:none}
+  @media(max-width:640px){
+    body.xmind-reading-mode nav{padding:7px 10px}
+    body.xmind-reading-mode .shell{height:calc(100vh - 52px);height:calc(100dvh - 52px)}
+    body.xmind-reading-mode nav{height:52px}
+    body.xmind-reading-mode .back{padding:6px 9px;font-size:11px}
+  }
 
   /* ================= 🐾 桌宠功能按钮(📊) + 搜索/导航按钮(🔍) 共用底座（从blog.html 1:1搬来） =================
      desktop默认隐藏，只在手机端出现；#mobile-action-dock 用的clamp()变量单独定义，
@@ -496,6 +533,7 @@
 
 <nav>
   <a class="logo" href="/">callmiruko.cc</a>
+  <span id="xmindNavTitle" aria-live="polite" hidden></span>
   <div id="jerry-auth-slot"></div>
   <a class="back" href="/blog.html">← 返回博客</a>
 </nav>
@@ -651,6 +689,27 @@ function waitForXMindViewer(){
     script.addEventListener('error', () => reject(new Error('XMind 查看器加载失败')), { once:true });
   });
 }
+function waitForSimpleMindMapViewer(){
+  if(window.JerrySimpleMindMap) return Promise.resolve();
+  const stylesheet=new Promise((resolve,reject)=>{
+    if(document.getElementById('simple-mindmap-viewer-css')) return resolve();
+    const link=document.createElement('link');
+    link.id='simple-mindmap-viewer-css';
+    link.rel='stylesheet';
+    link.href='/assets/simple-mindmap-viewer.css';
+    link.onload=resolve;
+    link.onerror=()=>reject(new Error('高级导图样式加载失败'));
+    document.head.append(link);
+  });
+  const script=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='/assets/simple-mindmap-viewer.js';
+    script.onload=()=>window.JerrySimpleMindMap?resolve():reject(new Error('高级导图组件未正确初始化'));
+    script.onerror=()=>reject(new Error('高级导图组件加载失败'));
+    document.head.append(script);
+  });
+  return Promise.all([stylesheet,script]);
+}
 
 function fixRelativeAssetUrls(root){
   if(!root) return;
@@ -693,6 +752,11 @@ async function loadPost(){
     currentPost = post;
     currentPostId = post.id; // 点赞/收藏/浏览量一律用真实 id（短链 slug 也能正确归因）
     const postId = post.id;
+    const xmindNavTitle = document.getElementById('xmindNavTitle');
+    const isXmindPost = post.format === 'xmind';
+    document.body.classList.toggle('xmind-reading-mode', isXmindPost);
+    xmindNavTitle.hidden = !isXmindPost;
+    xmindNavTitle.textContent = isXmindPost ? (post.title || '思维导图') : '';
     // 旧长链 /p/<旧 slug> / ?id= 打开后，地址栏静默替换为当前英文短链（复制地址/转发即短链）
     if(postSlugOf(post) && (!slug || slug !== postSlugOf(post))){ try{ history.replaceState(null, '', postHrefOf(post) + window.location.hash); }catch(e){} }
     document.title = (post.title || '文章') + ' · callmiruko.cc';
@@ -745,13 +809,15 @@ async function loadPost(){
     `;
 
     const articleBody = document.getElementById('a-body');
-    if(post.format === 'xmind'){
+    if(isXmindPost){
       articleBody.innerHTML = '<div id="xmindPostViewer" class="xmind-post-viewer"></div>';
       if(post.xmindData || post.xmindUrl){
-        waitForXMindViewer()
-          .then(() => post.xmindData
+        const viewer = post.xmindData?.root || post.xmindEngine === 'simple-mind-map'
+          ? waitForSimpleMindMapViewer().then(() => JerrySimpleMindMap.renderData(post.xmindData, document.getElementById('xmindPostViewer'), { title:post.title, readonly:true }))
+          : waitForXMindViewer().then(() => post.xmindData
             ? JerryXMind.renderData(post.xmindData, document.getElementById('xmindPostViewer'), { title:post.title })
-            : JerryXMind.renderUrl(post.xmindUrl, document.getElementById('xmindPostViewer'), { title:post.title }))
+            : JerryXMind.renderUrl(post.xmindUrl, document.getElementById('xmindPostViewer'), { title:post.title }));
+        viewer
           .catch(error => {
             const state = document.createElement('div');
             state.className = 'state-box error';

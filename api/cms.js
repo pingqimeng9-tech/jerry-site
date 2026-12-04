@@ -182,16 +182,20 @@ async function opPostSave(body) {
     const xmindUrl = typeof body.xmindUrl === 'string' ? body.xmindUrl.trim() : '';
     const xmindData = body.xmindData;
     if (xmindData != null) {
+      const isMindElixir = xmindData && typeof xmindData.nodeData === 'object' && !Array.isArray(xmindData.nodeData);
+      const isSimpleMindMap = xmindData && typeof xmindData.root === 'object' && !Array.isArray(xmindData.root);
       if (!xmindData || typeof xmindData !== 'object' || Array.isArray(xmindData) ||
-          !xmindData.nodeData || typeof xmindData.nodeData !== 'object' ||
+          (!isMindElixir && !isSimpleMindMap) ||
           Buffer.byteLength(JSON.stringify(xmindData), 'utf8') > 4 * 1024 * 1024) {
         throw new Error('思维导图数据无效或超过 4MB');
       }
       post.xmindData = xmindData;
+      post.xmindEngine = isSimpleMindMap ? 'simple-mind-map' : 'mind-elixir';
       delete post.xmindUrl;
     } else {
       if (!/^https:\/\//i.test(xmindUrl) || xmindUrl.length > 2048) throw new Error('请先创建导图、导入 .xmind 文件或上传有效的 XMind 文件');
       post.xmindUrl = xmindUrl;
+      post.xmindEngine = 'mind-elixir';
       delete post.xmindData;
     }
     post.xmindName = typeof body.xmindName === 'string' ? body.xmindName.trim().slice(0, 255) : '';
@@ -200,6 +204,7 @@ async function opPostSave(body) {
     delete post.xmindUrl;
     delete post.xmindName;
     delete post.xmindData;
+    delete post.xmindEngine;
     post.markdown = body.markdown || '';
   }
   post.annotations = Array.isArray(body.annotations) ? body.annotations : [];

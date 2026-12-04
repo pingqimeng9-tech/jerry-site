@@ -108,6 +108,37 @@ test('online CMS saves XMind metadata through mocked GitHub commits', async () =
     assert.equal(updateResponse.body.ok, true, JSON.stringify(updateResponse.body));
     assert.deepEqual(storedPosts.posts[0].xmindData, mapData);
     assert.equal(storedPosts.posts[0].xmindUrl, undefined);
+    assert.equal(storedPosts.posts[0].xmindEngine, 'mind-elixir');
+
+    const simpleMindMapData = {
+      root: {
+        data: { text: '项目规划' },
+        children: [{ data: { text: '里程碑' }, children: [] }]
+      },
+      layout: 'mindMap',
+      theme: { template: 'default', config: {} }
+    };
+    const modernResponse = {
+      headers: {},
+      setHeader(key, value) { this.headers[key] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    await handler({
+      method: 'POST',
+      query: { do: 'post-save' },
+      headers: { authorization: 'Bearer ' + token },
+      body: {
+        id: storedPosts.posts[0].id,
+        title: 'XMind 测试',
+        format: 'xmind',
+        xmindData: simpleMindMapData,
+        status: 'published'
+      }
+    }, modernResponse);
+    assert.equal(modernResponse.body.ok, true, JSON.stringify(modernResponse.body));
+    assert.deepEqual(storedPosts.posts[0].xmindData, simpleMindMapData);
+    assert.equal(storedPosts.posts[0].xmindEngine, 'simple-mind-map');
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(oldEnv)) {
@@ -214,7 +245,8 @@ test('article APIs preserve Markdown defaults and expose XMind metadata', async 
   const posts = [
     { id: 'markdown_1', title: '旧文章', status: 'published', markdown: '# 保持原样' },
     { id: 'map_2', title: '导图文章', status: 'published', format: 'xmind', xmindUrl: 'https://storage.example/map.xmind', xmindName: 'map.xmind' },
-    { id: 'map_3', title: '新建导图', status: 'published', format: 'xmind', xmindData: { nodeData: { id: 'root', topic: '中心主题', children: [] } } }
+    { id: 'map_3', title: '新建导图', status: 'published', format: 'xmind', xmindData: { nodeData: { id: 'root', topic: '中心主题', children: [] } } },
+    { id: 'map_4', title: '高级导图', status: 'published', format: 'xmind', xmindEngine: 'simple-mind-map', xmindData: { root: { data: { text: '高级中心' }, children: [] }, layout: 'mindMap', theme: { template: 'default', config: {} } } }
   ];
   try {
     fs.mkdirSync(path.join(temp, 'site', 'data'), { recursive: true });
@@ -241,6 +273,10 @@ test('article APIs preserve Markdown defaults and expose XMind metadata', async 
     const mapDataResponse = response();
     await single({ query: { id: 'map_3' } }, mapDataResponse);
     assert.equal(mapDataResponse.body.post.xmindData.nodeData.topic, '中心主题');
+    const simpleMapResponse = response();
+    await single({ query: { id: 'map_4' } }, simpleMapResponse);
+    assert.equal(simpleMapResponse.body.post.xmindEngine, 'simple-mind-map');
+    assert.equal(simpleMapResponse.body.post.xmindData.root.data.text, '高级中心');
 
     const listResponse = response();
     await list({ query: {} }, listResponse);
