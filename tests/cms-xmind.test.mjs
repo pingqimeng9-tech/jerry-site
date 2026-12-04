@@ -142,6 +142,7 @@ test('online CMS saves XMind metadata through mocked GitHub commits', async () =
 
     const canvasData = {
       version: 1,
+      background: '#f2edff',
       items: [
         { id: 'goal', type: 'note', x: -180, y: 0, width: 220, height: 145, color: '#e7f5ff', text: '事业目标' },
         { id: 'next', type: 'todo', x: 180, y: 0, width: 240, height: 175, color: '#ffffff', text: '下一步', tasks: [{ text: '制定计划', done: false }] }
@@ -170,6 +171,7 @@ test('online CMS saves XMind metadata through mocked GitHub commits', async () =
     assert.equal(canvasResponse.body.ok, true, JSON.stringify(canvasResponse.body));
     assert.equal(storedPosts.posts[0].format, 'canvas');
     assert.deepEqual(storedPosts.posts[0].canvasData, canvasData);
+    assert.equal(storedPosts.posts[0].canvasData.background, '#f2edff');
     assert.equal(storedPosts.posts[0].xmindData, undefined);
     assert.equal(storedPosts.posts[0].markdown, '');
 
@@ -192,6 +194,27 @@ test('online CMS saves XMind metadata through mocked GitHub commits', async () =
       }
     }, invalidCanvasResponse);
     assert.equal(invalidCanvasResponse.body.ok, false);
+    assert.equal(storedPosts.posts[0].title, '无限画布测试');
+
+    const invalidBackgroundResponse = {
+      headers: {},
+      setHeader(key, value) { this.headers[key] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    await handler({
+      method: 'POST',
+      query: { do: 'post-save' },
+      headers: { authorization: 'Bearer ' + token },
+      body: {
+        id: storedPosts.posts[0].id,
+        title: '无效背景颜色',
+        format: 'canvas',
+        canvasData: { version: 1, background: 'white', items: [], connections: [] },
+        status: 'published'
+      }
+    }, invalidBackgroundResponse);
+    assert.equal(invalidBackgroundResponse.body.ok, false);
     assert.equal(storedPosts.posts[0].title, '无限画布测试');
   } finally {
     globalThis.fetch = originalFetch;
@@ -293,14 +316,15 @@ test('imports modern JSON workbooks and nested topics', async () => {
   assert.equal(map.nodeData.children[0].children[0].topic, '现代深层');
 });
 
-test('article APIs preserve Markdown defaults and expose XMind metadata', async () => {
+test('article APIs preserve Markdown defaults and expose XMind and canvas data', async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'jerry-cms-xmind-'));
   const previousCwd = process.cwd();
   const posts = [
     { id: 'markdown_1', title: '旧文章', status: 'published', markdown: '# 保持原样' },
     { id: 'map_2', title: '导图文章', status: 'published', format: 'xmind', xmindUrl: 'https://storage.example/map.xmind', xmindName: 'map.xmind' },
     { id: 'map_3', title: '新建导图', status: 'published', format: 'xmind', xmindData: { nodeData: { id: 'root', topic: '中心主题', children: [] } } },
-    { id: 'map_4', title: '高级导图', status: 'published', format: 'xmind', xmindEngine: 'simple-mind-map', xmindData: { root: { data: { text: '高级中心' }, children: [] }, layout: 'mindMap', theme: { template: 'default', config: {} } } }
+    { id: 'map_4', title: '高级导图', status: 'published', format: 'xmind', xmindEngine: 'simple-mind-map', xmindData: { root: { data: { text: '高级中心' }, children: [] }, layout: 'mindMap', theme: { template: 'default', config: {} } } },
+    { id: 'canvas_5', title: '无限画布演示', slug: 'canvas-demo', status: 'published', format: 'canvas', canvasData: { version: 1, background: '#f2edff', items: [], connections: [] } }
   ];
   try {
     fs.mkdirSync(path.join(temp, 'site', 'data'), { recursive: true });
@@ -331,10 +355,15 @@ test('article APIs preserve Markdown defaults and expose XMind metadata', async 
     await single({ query: { id: 'map_4' } }, simpleMapResponse);
     assert.equal(simpleMapResponse.body.post.xmindEngine, 'simple-mind-map');
     assert.equal(simpleMapResponse.body.post.xmindData.root.data.text, '高级中心');
+    const canvasResponse = response();
+    await single({ query: { slug: 'canvas-demo' } }, canvasResponse);
+    assert.equal(canvasResponse.body.post.format, 'canvas');
+    assert.equal(canvasResponse.body.post.canvasData.background, '#f2edff');
 
     const listResponse = response();
     await list({ query: {} }, listResponse);
     assert.equal(listResponse.body.posts.find(post => post.id === 'map_2').format, 'xmind');
+    assert.equal(listResponse.body.posts.find(post => post.id === 'canvas_5').format, 'canvas');
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(temp, { recursive: true, force: true });

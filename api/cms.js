@@ -153,6 +153,9 @@ function validateInfiniteBoardData(value) {
       Buffer.byteLength(JSON.stringify(value), 'utf8') > 4 * 1024 * 1024) {
     throw new Error('无限画布数据无效或超过限制');
   }
+  if (value.background != null && (typeof value.background !== 'string' || !/^#[0-9a-f]{6}$/i.test(value.background))) {
+    throw new Error('无限画布背景颜色无效');
+  }
   const ids = new Set();
   for (const item of value.items) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||

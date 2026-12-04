@@ -1,10 +1,24 @@
 import './infinite-board-viewer.css';
+import {
+  CANVAS_BACKGROUND_PALETTE,
+  CARD_COLOR_PALETTE,
+  DEFAULT_CANVAS_BACKGROUND,
+  getCardTextColors,
+  normalizeCanvasBackground
+} from './infinite-board-colors.mjs';
+import {
+  STICKER_ASSETS,
+  getStickerAsset,
+  normalizeStickerTransform,
+  stickerAssetUrl
+} from './infinite-board-stickers.mjs';
 
 (() => {
   const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker']);
-  const PALETTE = ['#ffffff', '#fff4cc', '#e7f5ff', '#e9f8ef', '#fce7f3', '#f1eaff'];
+  const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const STICKER_DRAG_TYPE = 'application/x-jerry-sticker';
   let boardSequence = 0;
 
   const uid = () => `board-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -31,7 +45,7 @@ import './infinite-board-viewer.css';
     const connections = [
       [0, 1], [1, 2], [1, 3], [2, 4], [3, 4], [4, 5]
     ].map(([from, to]) => ({ id: uid(), from: items[from].id, to: items[to].id, label: '' }));
-    return { version: 1, items, connections };
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections };
   }
 
   const templates = [
@@ -106,6 +120,10 @@ import './infinite-board-viewer.css';
         if (item.url && !next.url) throw new Error('画布包含无效的网址');
       }
       if (item.type === 'todo') next.tasks = Array.isArray(item.tasks) ? item.tasks : [];
+      if (item.type === 'sticker') {
+        Object.assign(next, normalizeStickerTransform(item));
+        if (item.assetId && !getStickerAsset(item.assetId)) throw new Error('画布包含无法识别的贴纸素材');
+      }
       return next;
     });
     const connections = data.connections.map(connection => {
@@ -114,7 +132,8 @@ import './infinite-board-viewer.css';
       }
       return { id: String(connection.id || uid()), from: connection.from, to: connection.to, label: String(connection.label || '') };
     });
-    return { version: 1, items, connections };
+    const background = normalizeCanvasBackground(data.background);
+    return { version: 1, background, items, connections };
   }
 
   function renderData(data, host, options = {}) {
@@ -129,6 +148,8 @@ import './infinite-board-viewer.css';
       host.replaceChildren(message);
       throw error;
     }
+    const originalBoard = clone(board);
+    let templatePreviewActive = false;
 
     const editable = options.editable === true;
     const shell = document.createElement('section');
@@ -137,6 +158,17 @@ import './infinite-board-viewer.css';
     viewport.className = 'jib-viewport';
     viewport.setAttribute('role', 'application');
     viewport.setAttribute('aria-label', '无限画布，可拖动画布浏览，滚轮或双指缩放');
+    let canvasBackground = board.background;
+    const applyCanvasBackground = color => {
+      canvasBackground = normalizeCanvasBackground(color);
+      board.background = canvasBackground;
+      const colors = getCardTextColors(canvasBackground);
+      viewport.style.setProperty('--jib-canvas-color', canvasBackground);
+      viewport.style.setProperty('--jib-grid-dot', `${colors.muted}66`);
+      viewport.style.setProperty('--jib-connection-color', colors.muted);
+      viewport.style.setProperty('--jib-connection-selected', colors.link);
+    };
+    applyCanvasBackground(canvasBackground);
     const world = document.createElement('div');
     world.className = 'jib-world';
     const connectorLayer = document.createElementNS(SVG_NS, 'svg');
@@ -163,7 +195,7 @@ import './infinite-board-viewer.css';
       } catch (error) {
         setStatus(`无法进入全屏：${error.message}`);
       }
-    });
+    }, 'jib-fullscreen-tool');
     const cardElements = new Map();
     const pointerPositions = new Map();
     const resizeObserver = new ResizeObserver(() => {
@@ -190,6 +222,15 @@ import './infinite-board-viewer.css';
     const getRect = () => viewport.getBoundingClientRect();
     const getItem = id => board.items.find(item => item.id === id);
     const setStatus = message => { status.textContent = message; };
+    const applyCardColor = (card, color) => {
+      if (!card) return;
+      card.style.setProperty('--jib-card-color', color);
+      const textColors = getCardTextColors(color);
+      card.style.setProperty('--jib-card-foreground', textColors.foreground);
+      card.style.setProperty('--jib-card-muted', textColors.muted);
+      card.style.setProperty('--jib-card-placeholder', textColors.placeholder);
+      card.style.setProperty('--jib-card-link', textColors.link);
+    };
     const notifyChange = () => {
       if (!editable || typeof options.onChange !== 'function') return;
       window.clearTimeout(changeTimer);
@@ -241,7 +282,7 @@ import './infinite-board-viewer.css';
       const card = document.createElement('article');
       card.className = `jib-card jib-card-${item.type}`;
       card.dataset.id = item.id;
-      card.style.setProperty('--jib-card-color', item.color);
+      applyCardColor(card, item.color);
       cardElements.set(item.id, card);
       updateCardPosition(item);
 
@@ -422,13 +463,31 @@ import './infinite-board-viewer.css';
       } else if (item.type === 'sticker') {
         const sticker = document.createElement('div');
         sticker.className = 'jib-sticker';
-        const emoji = document.createElement('span');
-        emoji.className = 'jib-sticker-icon';
-        emoji.textContent = item.emoji || '✨';
-        const text = document.createElement('span');
-        text.className = 'jib-sticker-text';
-        text.textContent = item.text || '';
-        sticker.append(emoji, text);
+        const art = document.createElement('div');
+        art.className = 'jib-sticker-art';
+        const transform = normalizeStickerTransform(item);
+        art.style.transform = `rotate(${transform.rotation}deg) scale(${transform.scale})`;
+        const asset = getStickerAsset(item.assetId);
+        if (asset) {
+          const image = document.createElement('img');
+          image.className = 'jib-sticker-image';
+          image.src = stickerAssetUrl(asset.id);
+          image.alt = asset.name;
+          image.draggable = false;
+          art.append(image);
+        } else {
+          const emoji = document.createElement('span');
+          emoji.className = 'jib-sticker-icon';
+          emoji.textContent = item.emoji || '✨';
+          art.append(emoji);
+        }
+        sticker.append(art);
+        if (item.text) {
+          const text = document.createElement('span');
+          text.className = 'jib-sticker-text';
+          text.textContent = item.text;
+          sticker.append(text);
+        }
         card.append(sticker);
       }
 
@@ -468,7 +527,7 @@ import './infinite-board-viewer.css';
       marker.setAttribute('orient', 'auto-start-reverse');
       const arrow = document.createElementNS(SVG_NS, 'path');
       arrow.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
-      arrow.setAttribute('fill', '#718096');
+      arrow.style.fill = 'var(--jib-connection-color, #718096)';
       marker.append(arrow);
       defs.append(marker);
       connectorLayer.append(defs);
@@ -514,7 +573,7 @@ import './infinite-board-viewer.css';
           label.setAttribute('x', String((start.x + end.x) / 2 - left));
           label.setAttribute('y', String((start.y + end.y) / 2 - top - 7));
           label.setAttribute('text-anchor', 'middle');
-          label.setAttribute('fill', '#64748b');
+          label.setAttribute('fill', getCardTextColors(canvasBackground).muted);
           label.setAttribute('font-size', '11');
           label.textContent = connection.label;
           connectorLayer.append(label);
@@ -587,11 +646,11 @@ import './infinite-board-viewer.css';
       if (zoomLevel) zoomLevel.textContent = `${Math.round(scale * 100)}%`;
     }
 
-    function addCard(type, extra = {}) {
+    function addCard(type, extra = {}, position = null) {
       const width = type === 'todo' ? 240 : type === 'sticker' ? 150 : 220;
       const height = type === 'sticker' ? 140 : type === 'todo' ? 175 : 145;
-      const center = worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
-      const offset = (board.items.length % 7) * 24;
+      const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
+      const offset = position ? 0 : (board.items.length % 7) * 24;
       const item = {
         id: uid(), type, x: center.x - width / 2 + offset, y: center.y - height / 2 + offset,
         width, height, color: PALETTE[board.items.length % PALETTE.length], ...extra
@@ -631,7 +690,8 @@ import './infinite-board-viewer.css';
     }
 
     function showTemplates() {
-      openDialog('选择一个起点', overlay => {
+      openDialog(editable ? '选择一个起点' : '模板预览', overlay => {
+        const content = document.createElement('div');
         const grid = document.createElement('div');
         grid.className = 'jib-template-grid';
         templates.forEach(template => {
@@ -645,6 +705,18 @@ import './infinite-board-viewer.css';
           card.append(name, description);
           card.addEventListener('click', () => {
             const next = template.make(options.title || '我的事业走向');
+            if (!editable) {
+              board = normalizeData(next);
+              templatePreviewActive = true;
+              selectedId = '';
+              applyCanvasBackground(board.background);
+              renderAll();
+              fitAll(true);
+              const restoreButton = toolbar.querySelector('[data-action="restore"]');
+              if (restoreButton) restoreButton.disabled = false;
+              overlay.remove();
+              return;
+            }
             const shift = board.items.length ? worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2) : { x: 0, y: 0 };
             const ids = new Map();
             next.items.forEach(item => {
@@ -668,8 +740,27 @@ import './infinite-board-viewer.css';
           });
           grid.append(card);
         });
-        return grid;
+        content.append(grid);
+        if (!editable) {
+          const hint = document.createElement('p');
+          hint.className = 'jib-background-hint';
+          hint.textContent = '选择模板仅临时预览；点击“原图”或刷新页面即可恢复文章画布。';
+          content.append(hint);
+        }
+        return content;
       });
+    }
+
+    function restoreArticleCanvas() {
+      if (editable || !templatePreviewActive) return;
+      board = clone(originalBoard);
+      templatePreviewActive = false;
+      selectedId = '';
+      applyCanvasBackground(board.background);
+      renderAll();
+      fitAll(true);
+      const restoreButton = toolbar.querySelector('[data-action="restore"]');
+      if (restoreButton) restoreButton.disabled = true;
     }
 
     function showMediaLibrary() {
@@ -785,21 +876,47 @@ import './infinite-board-viewer.css';
         text.placeholder = '写点内容…';
         label.append(caption, text);
         form.append(label);
+        let emojiSelect = null;
+        let scaleInput = null;
+        let rotationInput = null;
         if (item.type === 'sticker') {
-          const emojiLabel = document.createElement('label');
-          const emojiCaption = document.createElement('span');
-          emojiCaption.textContent = '贴纸图案';
-          const emojiSelect = document.createElement('select');
-          EMOJIS.forEach(emoji => {
-            const option = document.createElement('option');
-            option.value = emoji;
-            option.textContent = emoji;
-            option.selected = emoji === item.emoji;
-            emojiSelect.append(option);
-          });
-          emojiLabel.append(emojiCaption, emojiSelect);
-          form.append(emojiLabel);
-          form.addEventListener('submit', event => { item.emoji = emojiSelect.value; });
+          if (!item.assetId) {
+            const emojiLabel = document.createElement('label');
+            const emojiCaption = document.createElement('span');
+            emojiCaption.textContent = '贴纸图案';
+            emojiSelect = document.createElement('select');
+            EMOJIS.forEach(emoji => {
+              const option = document.createElement('option');
+              option.value = emoji;
+              option.textContent = emoji;
+              option.selected = emoji === item.emoji;
+              emojiSelect.append(option);
+            });
+            emojiLabel.append(emojiCaption, emojiSelect);
+            form.append(emojiLabel);
+          }
+          const transformLabel = (labelText, value, min, max, step) => {
+            const wrapper = document.createElement('label');
+            const caption = document.createElement('span');
+            caption.textContent = `${labelText}：${labelText === '旋转' ? `${value}°` : `${value}×`}`;
+            const input = document.createElement('input');
+            input.type = 'range';
+            input.min = String(min);
+            input.max = String(max);
+            input.step = String(step);
+            input.value = String(value);
+            input.addEventListener('input', () => {
+              caption.textContent = `${labelText}：${input.value}${labelText === '旋转' ? '°' : '×'}`;
+              const art = cardElements.get(item.id)?.querySelector('.jib-sticker-art');
+              if (art) art.style.transform = `rotate(${rotationInput?.value || item.rotation || 0}deg) scale(${scaleInput?.value || item.scale || 1})`;
+            });
+            wrapper.append(caption, input);
+            form.append(wrapper);
+            return input;
+          };
+          const transform = normalizeStickerTransform(item);
+          scaleInput = transformLabel('大小', transform.scale, 0.6, 1.8, 0.1);
+          rotationInput = transformLabel('旋转', transform.rotation, 0, 345, 15);
         }
         const submit = document.createElement('button');
         submit.type = 'submit';
@@ -810,6 +927,11 @@ import './infinite-board-viewer.css';
           event.preventDefault();
           if (item.type === 'image') item.caption = text.value.trim();
           else item.text = text.value.trim();
+          if (item.type === 'sticker') {
+            if (emojiSelect) item.emoji = emojiSelect.value;
+            item.scale = Number(scaleInput.value);
+            item.rotation = Number(rotationInput.value);
+          }
           renderAll();
           notifyChange();
           overlay.remove();
@@ -822,44 +944,161 @@ import './infinite-board-viewer.css';
       const item = getItem(selectedId);
       if (!item) return;
       openDialog('卡片颜色', () => {
+        const content = document.createElement('div');
         const grid = document.createElement('div');
-        grid.className = 'jib-template-grid';
-        PALETTE.forEach(color => {
+        grid.className = 'jib-color-grid';
+        CARD_COLOR_PALETTE.forEach(({ label, value }) => {
           const swatch = document.createElement('button');
           swatch.type = 'button';
-          swatch.className = 'jib-template-card';
-          swatch.style.background = color;
-          swatch.textContent = color;
+          swatch.className = 'jib-color-option';
+          swatch.setAttribute('aria-label', `${label} ${value}`);
+          swatch.setAttribute('aria-pressed', String(item.color === value));
+          const sample = document.createElement('span');
+          sample.className = 'jib-color-sample';
+          sample.style.backgroundColor = value;
+          const name = document.createElement('span');
+          name.textContent = label;
+          swatch.append(sample, name);
           swatch.addEventListener('click', () => {
-            item.color = color;
+            item.color = value;
             renderAll();
             notifyChange();
             shell.querySelector('.jib-dialog-backdrop')?.remove();
           });
           grid.append(swatch);
         });
-        return grid;
+        const customLabel = document.createElement('label');
+        customLabel.className = 'jib-custom-color';
+        const customText = document.createElement('span');
+        customText.textContent = '自定义颜色';
+        const customInput = document.createElement('input');
+        customInput.type = 'color';
+        customInput.value = item.color;
+        customInput.setAttribute('aria-label', '选择自定义卡片颜色');
+        customInput.addEventListener('input', () => {
+          item.color = customInput.value;
+          applyCardColor(cardElements.get(item.id), item.color);
+          notifyChange();
+        });
+        customLabel.append(customText, customInput);
+        content.append(grid, customLabel);
+        return content;
       });
     }
 
-    function addSticker() {
-      openDialog('选择贴纸', overlay => {
+    function showCanvasBackgroundPicker() {
+      openDialog('画布背景', overlay => {
+        const content = document.createElement('div');
         const grid = document.createElement('div');
-        grid.className = 'jib-template-grid';
-        EMOJIS.forEach(emoji => {
-          const sticker = document.createElement('button');
-          sticker.type = 'button';
-          sticker.className = 'jib-template-card';
-          sticker.style.alignItems = 'center';
-          sticker.style.fontSize = '28px';
-          sticker.textContent = emoji;
-          sticker.addEventListener('click', () => {
-            addCard('sticker', { emoji, text: '添加一句想法' });
+        grid.className = 'jib-color-grid';
+        CANVAS_BACKGROUND_PALETTE.forEach(({ label, value }) => {
+          const option = document.createElement('button');
+          option.type = 'button';
+          option.className = 'jib-color-option';
+          option.setAttribute('aria-label', `${label}画布背景`);
+          option.setAttribute('aria-pressed', String(canvasBackground === value));
+          const sample = document.createElement('span');
+          sample.className = 'jib-color-sample';
+          sample.style.backgroundColor = value;
+          const name = document.createElement('span');
+          name.textContent = label;
+          option.append(sample, name);
+          option.addEventListener('click', () => {
+            applyCanvasBackground(value);
+            renderConnections();
+            if (editable) notifyChange();
             overlay.remove();
           });
-          grid.append(sticker);
+          grid.append(option);
         });
-        return grid;
+        const hint = document.createElement('p');
+        hint.className = 'jib-background-hint';
+        hint.textContent = editable ? '选择画布底色后会随文章保存。' : '预览切换只影响当前页面，不会修改文章。';
+        content.append(grid, hint);
+        return content;
+      });
+    }
+
+    function addStickerSelection(key, position = null) {
+      const asset = getStickerAsset(key);
+      if (asset) {
+        addCard('sticker', { assetId: asset.id, scale: 1, rotation: 0, text: '' }, position);
+        return;
+      }
+      const emojiIndex = Number(key.slice('emoji:'.length));
+      const emoji = key.startsWith('emoji:') ? EMOJIS[emojiIndex] : '';
+      if (!emoji) {
+        setStatus('找不到这个贴纸素材');
+        return;
+      }
+      addCard('sticker', { emoji, scale: 1, rotation: 0, text: '' }, position);
+    }
+
+    function showStickerLibrary() {
+      openDialog('贴纸素材库', overlay => {
+        const content = document.createElement('div');
+        const categories = document.createElement('div');
+        categories.className = 'jib-sticker-categories';
+        const grid = document.createElement('div');
+        grid.className = 'jib-sticker-grid';
+        const entries = [
+          ...STICKER_ASSETS.map(asset => ({ ...asset, key: asset.id, kind: 'asset' })),
+          ...EMOJIS.map((emoji, index) => ({ key: `emoji:${index}`, name: emoji, category: '表情', emoji, kind: 'emoji' }))
+        ];
+        const categoryNames = ['全部', ...new Set(entries.map(entry => entry.category))];
+        const renderEntries = category => {
+          grid.replaceChildren();
+          entries.filter(entry => category === '全部' || entry.category === category).forEach(entry => {
+            const choice = document.createElement('button');
+            choice.type = 'button';
+            choice.className = 'jib-sticker-choice';
+            choice.draggable = true;
+            const preview = entry.kind === 'asset' ? document.createElement('img') : document.createElement('span');
+            if (entry.kind === 'asset') {
+              preview.src = stickerAssetUrl(entry.id);
+              preview.alt = '';
+              preview.draggable = false;
+            } else {
+              preview.textContent = entry.emoji;
+            }
+            preview.classList.add('jib-sticker-choice-art');
+            const name = document.createElement('span');
+            name.className = 'jib-sticker-choice-name';
+            name.textContent = entry.name;
+            choice.append(preview, name);
+            choice.addEventListener('click', () => {
+              addStickerSelection(entry.key);
+              overlay.remove();
+            });
+            choice.addEventListener('dragstart', event => {
+              if (!event.dataTransfer) return;
+              event.dataTransfer.setData(STICKER_DRAG_TYPE, entry.key);
+              event.dataTransfer.effectAllowed = 'copy';
+            });
+            grid.append(choice);
+          });
+        };
+        categoryNames.forEach((category, index) => {
+          const filter = document.createElement('button');
+          filter.type = 'button';
+          filter.className = `jib-sticker-category${index === 0 ? ' is-active' : ''}`;
+          filter.textContent = category;
+          filter.setAttribute('aria-pressed', String(index === 0));
+          filter.addEventListener('click', () => {
+            categories.querySelector('.is-active')?.classList.remove('is-active');
+            categories.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+            filter.classList.add('is-active');
+            filter.setAttribute('aria-pressed', 'true');
+            renderEntries(category);
+          });
+          categories.append(filter);
+        });
+        const hint = document.createElement('p');
+        hint.className = 'jib-sticker-library-hint';
+        hint.textContent = '点击添加到画布，或拖动贴纸放到想要的位置。';
+        content.append(categories, grid, hint);
+        renderEntries('全部');
+        return content;
       });
     }
 
@@ -896,6 +1135,12 @@ import './infinite-board-viewer.css';
     }
 
     let zoomLevel;
+    const backgroundButton = control('背景', '切换画布背景颜色', showCanvasBackgroundPicker);
+    const templateButton = control(
+      '模板',
+      editable ? '从创作模板开始' : '预览模板，不会保存到文章',
+      showTemplates
+    );
     if (editable) {
       const addNote = control('便签', '添加文字便签', () => addCard('note', { text: '写下你的想法' }));
       const addTodo = control('待办', '添加待办清单', () => addCard('todo'));
@@ -910,7 +1155,7 @@ import './infinite-board-viewer.css';
       const uploadButton = control('上传', '上传图片、视频或附件', () => uploadInput.click());
       const mediaButton = control('图库', '从已有图片中选择', showMediaLibrary);
       const linkButton = control('链接', '添加网页链接卡片', () => showLinkEditor());
-      const stickerButton = control('贴纸', '添加贴纸', addSticker);
+      const stickerButton = control('贴纸', '打开贴纸素材库', showStickerLibrary);
       const connectButton = control('连线', '点击两张卡片连接它们', () => {
         connectionMode = !connectionMode;
         connectionStartId = '';
@@ -925,18 +1170,39 @@ import './infinite-board-viewer.css';
       colorButton.dataset.action = 'color';
       const deleteButton = control('删除', '删除所选卡片', () => selectedId && removeItem(selectedId));
       deleteButton.dataset.action = 'delete';
-      const templateButton = control('模板', '从创作模板开始', showTemplates);
       const fitButton = control('适配', '适配全部画布内容', fitAll);
       const zoomOut = control('−', '缩小画布', () => zoomAt(scale / 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
       zoomLevel = document.createElement('span');
       zoomLevel.className = 'jib-zoom-level';
       zoomLevel.textContent = '100%';
       const zoomIn = control('+', '放大画布', () => zoomAt(scale * 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
-      toolbar.append(addNote, addTodo, uploadButton, mediaButton, linkButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
+      toolbar.append(addNote, addTodo, uploadButton, mediaButton, linkButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, backgroundButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
       selectCard('');
     } else {
-      toolbar.append(fullscreenButton);
+      const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
+      restoreButton.dataset.action = 'restore';
+      restoreButton.disabled = true;
+      toolbar.append(backgroundButton, templateButton, restoreButton, fullscreenButton);
     }
+
+    shell.addEventListener('dragover', event => {
+      if (!Array.from(event.dataTransfer?.types || []).includes(STICKER_DRAG_TYPE)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      shell.classList.add('jib-sticker-drop-active');
+    });
+    shell.addEventListener('dragleave', event => {
+      if (!shell.contains(event.relatedTarget)) shell.classList.remove('jib-sticker-drop-active');
+    });
+    shell.addEventListener('drop', event => {
+      if (!Array.from(event.dataTransfer?.types || []).includes(STICKER_DRAG_TYPE)) return;
+      event.preventDefault();
+      shell.classList.remove('jib-sticker-drop-active');
+      const key = event.dataTransfer?.getData(STICKER_DRAG_TYPE) || '';
+      const position = worldPointAt(event.clientX, event.clientY);
+      addStickerSelection(key, position);
+      shell.querySelector('.jib-dialog-backdrop')?.remove();
+    });
 
     viewport.addEventListener('pointerdown', event => {
       if (event.button !== 0 && event.pointerType === 'mouse') return;
