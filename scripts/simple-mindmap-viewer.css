@@ -106,3 +106,32 @@
 .jx-viewport-controls{position:absolute;right:12px;bottom:12px;z-index:10;display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;box-shadow:0 4px 16px #17212f24}
 .jx-viewport-controls .jx-control{min-width:40px;height:40px;padding:0 7px;font-size:13px;font-weight:600;touch-action:manipulation}
 .jx-zoom-level{min-width:42px;color:#334155;font-size:11px;text-align:center}
+.jx-simple-shell[data-readonly="true"] .jx-simple-head,
+.jx-simple-shell[data-readonly="true"] .jx-viewport-controls,
+.jx-simple-shell[data-readonly="true"] .jx-orientation-hint{display:none!important}
+@media(max-width:720px),(hover:none) and (pointer:coarse){
+  .jx-simple-shell .jx-simple-head{position:absolute;inset:8px 10px auto;z-index:20;min-height:0;justify-content:flex-end;gap:0;padding:0;border:0;background:transparent;pointer-events:none}
+  .jx-simple-shell .jx-simple-tools{display:none!important}
+  .jx-simple-shell .jx-simple-stage{min-height:0}
+  .jx-simple-shell .jx-simple-actions{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;display:flex;width:calc(100% - 24px);max-width:420px;gap:4px;padding:7px;border:1px solid #dbe3ee;border-radius:20px;background:rgba(255,255,255,.94);box-shadow:0 12px 32px #0f172a26;backdrop-filter:blur(18px);transform:translateX(-50%);color:#17212f}
+  .jx-simple-shell .jx-simple-actions .jx-mobile-tool{display:flex;flex:1;min-width:0;height:52px;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px;border:0;border-radius:13px;background:transparent;color:#475569;font-size:10px;line-height:1;touch-action:manipulation}
+  .jx-simple-shell .jx-mobile-tool-icon{font-size:20px;font-weight:500;line-height:1}
+  .jx-simple-shell .jx-mobile-tool-label{font-size:10px}
+  .jx-simple-shell .jx-simple-actions .jx-mobile-tool:hover,
+  .jx-simple-shell .jx-simple-actions .jx-mobile-tool:active{border:0;background:#eff6ff;color:#1d4ed8}
+  .jx-simple-shell .jx-simple-actions .jx-mobile-tool:disabled{background:transparent;color:#94a3b8;opacity:.65}
+  .jx-simple-shell .jx-viewport-controls{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));padding:4px;border-radius:14px}
+  .jx-simple-shell .jx-viewport-controls .jx-control{display:none}
+  .jx-simple-shell .jx-viewport-controls .jx-control:nth-child(3){display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px}
+  .jx-simple-shell .jx-zoom-level{display:none}
+  .jx-simple-shell[data-readonly="true"] .jx-orientation-hint{display:none!important}
+  .jx-action-panel{max-height:min(78vh,620px);max-height:min(78dvh,620px);padding:20px 16px calc(16px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0}
+  .jx-action-panel::before{display:block;width:36px;height:4px;margin:-8px auto 16px;border-radius:4px;background:#cbd5e1;content:""}
+  .jx-action-content{display:grid;gap:14px}
+  .jx-mobile-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .jx-mobile-setting{display:grid;min-width:0;gap:6px;color:#475569;font-size:11px}
+  .jx-simple-shell .jx-mobile-setting .jx-select{width:100%;max-width:none;min-height:42px;padding:0 8px;border-color:#cbd5e1;background:#fff;color:#17212f;font-size:12px}
+  .jx-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .jx-action-grid .jx-action-grid-button{min-height:48px;border-radius:13px;background:#f8fafc;color:#1e293b;font-size:12px}
+  .jx-action-grid .jx-action-grid-button:hover{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
+}

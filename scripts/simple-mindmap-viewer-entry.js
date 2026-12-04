@@ -607,6 +607,7 @@ async function renderData(data, host, options = {}) {
   clear(host);
   const shell = document.createElement('section');
   shell.className = 'jx-shell jx-simple-shell';
+  shell.dataset.readonly = String(options.readonly === true);
   const bar = document.createElement('div');
   bar.className = 'jx-head jx-simple-head';
   const title = document.createElement('div');
@@ -626,6 +627,23 @@ async function renderData(data, host, options = {}) {
   const mobileActions = document.createElement('nav');
   mobileActions.className = 'jx-simple-actions';
   mobileActions.setAttribute('aria-label', '导图编辑工具');
+  const mobileTool = (iconText, label, action) => {
+    const el = button('', label, action);
+    el.classList.add('jx-mobile-tool');
+    const icon = document.createElement('span');
+    icon.className = 'jx-mobile-tool-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = iconText;
+    const caption = document.createElement('span');
+    caption.className = 'jx-mobile-tool-label';
+    caption.textContent = label;
+    el.append(icon, caption);
+    return el;
+  };
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement === shell) document.exitFullscreen();
+    else shell.requestFullscreen?.();
+  };
   const map = document.createElement('div');
   map.className = 'smm-mind-map-container jx-simple-map';
   stage.append(map, orientationHint);
@@ -698,18 +716,14 @@ async function renderData(data, host, options = {}) {
     selectedCount.textContent = '未选择节点';
     const templatePicker = button('模板库', '打开导图模板库', () => showTemplateGallery(shell, mind));
     const layoutPicker = select(layouts, mind.getLayout(), '导图结构', value => mind.setLayout(value));
-    const themePicker = select(
-      [
-        ['classic10', 'XMind 经典 · 高对比'],
-        ['default', '简洁默认'],
-        ...themeList
-          .filter(item => item.value !== 'classic10')
-          .map(item => [item.value, item.name])
-      ],
-      mind.getTheme(),
-      '主题样式',
-      value => mind.setTheme(value)
-    );
+    const themeOptions = [
+      ['classic10', 'XMind 经典 · 高对比'],
+      ['default', '简洁默认'],
+      ...themeList
+        .filter(item => item.value !== 'classic10')
+        .map(item => [item.value, item.name])
+    ];
+    const themePicker = select(themeOptions, mind.getTheme(), '主题样式', value => mind.setTheme(value));
     const searchButton = button('搜索', '搜索节点', () => showSearchPanel(shell, mind));
     const exportButton = button('导出', '导出为图片', () => mind.export('png', true, options.title || '思维导图'));
     const xmindButton = button('.xmind', '导出为 XMind 文件', () => mind.export('xmind', true, options.title || '思维导图'));
@@ -736,6 +750,20 @@ async function renderData(data, host, options = {}) {
     const openMoreTools = () => {
       const grid = document.createElement('div');
       grid.className = 'jx-action-grid';
+      const settings = document.createElement('div');
+      settings.className = 'jx-mobile-settings';
+      const setting = (labelText, control) => {
+        const label = document.createElement('label');
+        label.className = 'jx-mobile-setting';
+        const caption = document.createElement('span');
+        caption.textContent = labelText;
+        label.append(caption, control);
+        settings.append(label);
+      };
+      if (compactViewportQuery.matches) {
+        setting('结构', select(layouts, mind.getLayout(), '导图结构', value => mind.setLayout(value)));
+        setting('主题', select(themeOptions, mind.getTheme(), '主题样式', value => mind.setTheme(value)));
+      }
       const action = (text, label, run) => {
         const el = button(text, label, () => {
           run();
@@ -758,10 +786,16 @@ async function renderData(data, host, options = {}) {
       action('全部折叠', '折叠所有节点', () => mind.execCommand('UNEXPAND_ALL'));
       action('搜索节点', '搜索导图节点', () => showSearchPanel(shell, mind));
       action('模板库', '打开导图模板库', () => showTemplateGallery(shell, mind));
-      showPanel(shell, '更多编辑工具', grid);
+      action('全屏展示', '切换导图全屏显示', toggleFullscreen);
+      action('导出图片', '导出为图片', () => mind.export('png', true, options.title || '思维导图'));
+      action('导出 XMind', '导出为 XMind 文件', () => mind.export('xmind', true, options.title || '思维导图'));
+      action('导出 PDF', '导出为 PDF', () => mind.export('pdf', true, options.title || '思维导图'));
+      const content = document.createElement('div');
+      content.className = 'jx-action-content';
+      content.append(settings, grid);
+      showPanel(shell, '更多工具', content);
       refreshSelection();
     };
-    const moreButton = button('更多', '打开更多编辑工具', openMoreTools);
     const desktopMoreButton = button('操作', '打开更多编辑工具', openMoreTools);
     const selectButtons = [parentButton, childButton, siblingButton, deleteButton];
     const refreshSelection = (nodes = mind.renderer.activeNodeList) => {
@@ -782,30 +816,24 @@ async function renderData(data, host, options = {}) {
       desktopMoreButton, exportButton, xmindButton, pdfButton, selectedCount
     );
     mobileActions.replaceChildren(
-      button('撤销', '撤销上一步', () => mind.execCommand('BACK')),
-      button('重做', '重做上一步', () => mind.execCommand('FORWARD')),
-      button('子节点', '添加子节点', () => {
+      mobileTool('↶', '撤销', () => mind.execCommand('BACK')),
+      mobileTool('↷', '重做', () => mind.execCommand('FORWARD')),
+      mobileTool('+', '子主题', () => {
         if (mind.renderer.activeNodeList.length) mind.execCommand('INSERT_CHILD_NODE');
       }),
-      button('同级', '添加同级节点', () => {
+      mobileTool('↔', '同级', () => {
         if (mind.renderer.activeNodeList.length) mind.execCommand('INSERT_NODE');
       }),
-      button('删除', '删除所选节点', () => {
-        if (mind.renderer.activeNodeList.length) mind.execCommand('REMOVE_NODE');
-      }),
-      moreButton
+      mobileTool('···', '更多', openMoreTools)
     );
     mobileActions.addEventListener('click', event => {
       const target = event.target.closest('button');
-      if (target && ['子节点', '同级', '删除'].includes(target.textContent)) refreshSelection();
+      if (target && ['子主题', '同级'].includes(target.getAttribute('aria-label'))) refreshSelection();
     });
     refreshSelection();
     shell.append(mobileActions);
   }
-  tools.append(button('全屏', '全屏展示', () => {
-    if (document.fullscreenElement === shell) document.exitFullscreen();
-    else shell.requestFullscreen?.();
-  }));
+  tools.append(button('全屏', '全屏展示', toggleFullscreen));
   mind.on('data_change', () => {
     if (options.editable !== false) options.onChange?.(state.getData());
   });
