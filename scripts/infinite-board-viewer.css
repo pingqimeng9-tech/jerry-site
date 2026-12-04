@@ -186,6 +186,16 @@
 .jib-lightbox img{display:block;max-width:100%;max-height:56vh;border-radius:10px;object-fit:contain}
 .jib-lightbox-caption{color:#64748b;font-size:12px;text-align:center}
 
+/* 贴纸去掉外壳：无边框无背景，直接浮在画布上 */
+.jib-card-sticker{border:0;border-radius:0;background:transparent;box-shadow:none;min-width:0;min-height:0}
+.jib-card-sticker.is-selected{box-shadow:0 0 0 3px #8b5cf633}
+.jib-card-sticker .jib-card-header{position:absolute;top:-4px;right:-4px;z-index:2;min-height:0;padding:4px;opacity:0;transition:opacity .15s ease}
+.jib-card-sticker:hover .jib-card-header,.jib-card-sticker.is-selected .jib-card-header{opacity:1}
+.jib-card-sticker .jib-card-type{display:none}
+.jib-card-sticker .jib-drag-handle,.jib-card-sticker .jib-small-button{background:#0f172acc;color:#fff;border-radius:7px}
+.jib-card-sticker .jib-drag-handle:hover,.jib-card-sticker .jib-small-button:hover{background:#0f172a;color:#fff}
+.jib-card-sticker .jib-sticker{padding:6px 8px}
+
 .jib-dialog-submit:disabled{opacity:.65;cursor:wait}
 
 /* ===== 最终视觉修正：浮动控制、便签质感、无框贴纸、预览折叠 ===== */
