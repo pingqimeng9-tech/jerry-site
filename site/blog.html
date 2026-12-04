@@ -367,6 +367,7 @@
   }
   .view-gallery .post-title::before { content: "📄"; font-size: 14px; }
   .post-card-xmind .post-title::before { content: "🧠"; }
+  .post-card-canvas .post-title::before { content: "🗺️"; }
 
   /* ================= 🔲 列表视图 (List Style) ================= */
   .view-list .post-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
@@ -1576,7 +1577,7 @@ function postCardHtml(post, alreadyEscaped){
       </div></div>`;
 
   return `
-    <a class="post-card${post.format==='xmind'?' post-card-xmind':''}" href="/p/${slug}">
+    <a class="post-card${post.format==='xmind'?' post-card-xmind':post.format==='canvas'?' post-card-canvas':''}" href="/p/${slug}">
       ${cover ? `<div class="post-preview has-cover">${coverImg}</div>` : ''}
       <div class="post-bottom">
         <div class="post-title" title="${title}">${title}</div>
@@ -1585,6 +1586,7 @@ function postCardHtml(post, alreadyEscaped){
           ${post.date ? `<span>📅 ${post.date}</span>` : ''}
           ${post.category ? `<span>🏷️ ${escapeHtml(post.category)}</span>` : ''}
           ${post.format==='xmind' ? '<span class="post-format-badge">🧠 XMind</span>' : ''}
+          ${post.format==='canvas' ? '<span class="post-format-badge">🗺️ 无限画布</span>' : ''}
         </div>
       </div>
       ${folderHtml}

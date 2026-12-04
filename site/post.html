@@ -463,6 +463,8 @@
   body.xmind-reading-mode #xmindPostViewer .jx-shell{width:100%;height:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
   body.xmind-reading-mode #xmindPostViewer .jx-head{position:absolute;top:8px;right:12px;min-height:0;padding:0;border:0;background:transparent}
   body.xmind-reading-mode #xmindPostViewer .jx-file-title{display:none}
+  body.xmind-reading-mode #canvasPostViewer{width:100%;height:100%;min-height:0}
+  body.xmind-reading-mode #canvasPostViewer .jib-shell{width:100%;height:100%;min-height:0}
   @media(max-width:640px){
     body.xmind-reading-mode nav{padding:7px 10px}
     body.xmind-reading-mode .shell{height:calc(100vh - 52px);height:calc(100dvh - 52px)}
@@ -673,6 +675,7 @@
 <script>
 let currentPost = null;
 let currentPostId = null;
+let infiniteBoardViewerPromise = null;
 
 // 短链：/p/<slug>，slug 取自定义值或文章 id 末段随机码
 function postSlugOf(p){ return (p && (p.slug || (String(p.id||'').split('_').pop()))) || ''; }
@@ -709,6 +712,31 @@ function waitForSimpleMindMapViewer(){
     document.head.append(script);
   });
   return Promise.all([stylesheet,script]);
+}
+function waitForInfiniteBoardViewer(){
+  if(window.JerryInfiniteBoard) return Promise.resolve();
+  if(!infiniteBoardViewerPromise){
+    const stylesheet=new Promise((resolve,reject)=>{
+      const existing=document.getElementById('infinite-board-viewer-css');
+      if(existing) return resolve();
+      const link=document.createElement('link');
+      link.id='infinite-board-viewer-css';
+      link.rel='stylesheet';
+      link.href='/assets/infinite-board-viewer.css';
+      link.onload=resolve;
+      link.onerror=()=>reject(new Error('无限画布样式加载失败'));
+      document.head.append(link);
+    });
+    const script=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='/assets/infinite-board-viewer.js';
+      script.onload=()=>window.JerryInfiniteBoard?resolve():reject(new Error('无限画布组件未正确初始化'));
+      script.onerror=()=>reject(new Error('无限画布组件加载失败'));
+      document.head.append(script);
+    });
+    infiniteBoardViewerPromise=Promise.all([stylesheet,script]).catch(error=>{infiniteBoardViewerPromise=null;throw error;});
+  }
+  return infiniteBoardViewerPromise;
 }
 
 function fixRelativeAssetUrls(root){
@@ -754,9 +782,11 @@ async function loadPost(){
     const postId = post.id;
     const xmindNavTitle = document.getElementById('xmindNavTitle');
     const isXmindPost = post.format === 'xmind';
-    document.body.classList.toggle('xmind-reading-mode', isXmindPost);
-    xmindNavTitle.hidden = !isXmindPost;
-    xmindNavTitle.textContent = isXmindPost ? (post.title || '思维导图') : '';
+    const isCanvasPost = post.format === 'canvas';
+    const isVisualPost = isXmindPost || isCanvasPost;
+    document.body.classList.toggle('xmind-reading-mode', isVisualPost);
+    xmindNavTitle.hidden = !isVisualPost;
+    xmindNavTitle.textContent = isVisualPost ? (post.title || '思维导图') : '';
     // 旧长链 /p/<旧 slug> / ?id= 打开后，地址栏静默替换为当前英文短链（复制地址/转发即短链）
     if(postSlugOf(post) && (!slug || slug !== postSlugOf(post))){ try{ history.replaceState(null, '', postHrefOf(post) + window.location.hash); }catch(e){} }
     document.title = (post.title || '文章') + ' · callmiruko.cc';
@@ -824,6 +854,21 @@ async function loadPost(){
             state.textContent = 'XMind 文件无法显示：' + error.message;
             document.getElementById('xmindPostViewer').replaceChildren(state);
           });
+      }else if(isCanvasPost){
+        articleBody.innerHTML = '<div id="canvasPostViewer" class="visual-post-viewer"></div>';
+        const viewerHost=document.getElementById('canvasPostViewer');
+        if(post.canvasData){
+          waitForInfiniteBoardViewer()
+            .then(()=>JerryInfiniteBoard.renderData(post.canvasData,viewerHost,{readonly:true,title:post.title}))
+            .catch(error=>{
+              const state=document.createElement('div');
+              state.className='jib-error';
+              state.textContent='无限画布无法显示：'+error.message;
+              viewerHost.replaceChildren(state);
+            });
+        }else{
+          viewerHost.textContent='这篇无限画布文章还没有画布内容';
+        }
       }else{
         articleBody.textContent = '这篇思维导图文章尚未关联 XMind 文件';
       }

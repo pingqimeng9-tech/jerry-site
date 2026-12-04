@@ -8,6 +8,7 @@
     "test:e2e": "playwright test",
     "test:cms-xmind": "node --test tests/cms-xmind.test.mjs",
     "build:xmind-viewer": "node scripts/build-xmind-viewer.mjs && node scripts/build-simple-mindmap-viewer.mjs",
+    "build:infinite-board": "node scripts/build-infinite-board-viewer.mjs",
     "gen:templates": "node scripts/gen-templates-manifest.js",
     "sync:music": "node scripts/fetch-netease-playlist.mjs",
     "render:demos": "cd motion && npx remotion render src/index.tsx FolderDemo ../site/videos/demos/folder-demo.mp4 --codec=h264 --overwrite --crf=23 && npx remotion render src/index.tsx TocDemo ../site/videos/demos/toc-demo.mp4 --codec=h264 --overwrite --crf=23 && npx remotion render src/index.tsx ViewDemo ../site/videos/demos/view-demo.mp4 --codec=h264 --overwrite --crf=23"

@@ -150,6 +150,177 @@
       "updatedAt": "2026-12-04T02:45:00.000Z"
     },
     {
+      "id": "infinite_canvas_career_20261204",
+      "slug": "infinite-canvas-career-preview",
+      "title": "无限画布预览：我的事业走向",
+      "category": "灵感画布",
+      "date": "2026-12-04",
+      "excerpt": "在一张没有边界的画布上自由摆放便签、待办、图片和贴纸，再用连线把想法串成自己的发展路线。",
+      "tags": [
+        "无限画布",
+        "事业规划",
+        "创意整理"
+      ],
+      "format": "canvas",
+      "canvasData": {
+        "version": 1,
+        "items": [
+          {
+            "id": "career-vision",
+            "type": "note",
+            "x": -540,
+            "y": -35,
+            "width": 220,
+            "height": 145,
+            "color": "#e7f5ff",
+            "text": "我的事业走向\n先想想希望过怎样的工作与生活"
+          },
+          {
+            "id": "career-now",
+            "type": "note",
+            "x": -230,
+            "y": -35,
+            "width": 220,
+            "height": 145,
+            "color": "#ffffff",
+            "text": "现在的我\n经验、兴趣、资源与限制"
+          },
+          {
+            "id": "career-strength",
+            "type": "note",
+            "x": 85,
+            "y": -190,
+            "width": 220,
+            "height": 145,
+            "color": "#fff4cc",
+            "text": "我的优势\n擅长什么？别人会因为什么找我？"
+          },
+          {
+            "id": "career-learning",
+            "type": "note",
+            "x": 85,
+            "y": 120,
+            "width": 220,
+            "height": 145,
+            "color": "#e9f8ef",
+            "text": "想补足的能力\n接下来愿意投入时间学习什么？"
+          },
+          {
+            "id": "career-opportunities",
+            "type": "note",
+            "x": 405,
+            "y": -35,
+            "width": 230,
+            "height": 145,
+            "color": "#f1eaff",
+            "text": "可能的机会\n岗位、项目、合作或新的方向"
+          },
+          {
+            "id": "career-actions",
+            "type": "todo",
+            "x": 735,
+            "y": -35,
+            "width": 250,
+            "height": 185,
+            "color": "#ffffff",
+            "text": "下一步行动",
+            "tasks": [
+              {
+                "text": "写下一个小目标",
+                "done": false
+              },
+              {
+                "text": "找一个人聊聊",
+                "done": false
+              },
+              {
+                "text": "做一次小尝试",
+                "done": false
+              }
+            ]
+          },
+          {
+            "id": "career-sticker",
+            "type": "sticker",
+            "x": 425,
+            "y": 220,
+            "width": 150,
+            "height": 140,
+            "color": "#fce7f3",
+            "emoji": "✨",
+            "text": "先试一小步"
+          },
+          {
+            "id": "career-image",
+            "type": "image",
+            "x": 85,
+            "y": 340,
+            "width": 220,
+            "height": 160,
+            "color": "#ffffff",
+            "url": "/images/posts/n01039abe-cover.png",
+            "caption": "可以把参考图片直接放在路线旁"
+          },
+          {
+            "id": "career-reference",
+            "type": "link",
+            "x": 735,
+            "y": 220,
+            "width": 250,
+            "height": 130,
+            "color": "#e7f5ff",
+            "title": "参考：从想法到行动",
+            "url": "https://callmiruko.cc/p/xmind-demo",
+            "description": "把值得回看的文章也放到画布里"
+          }
+        ],
+        "connections": [
+          {
+            "id": "career-line-1",
+            "from": "career-vision",
+            "to": "career-now",
+            "label": ""
+          },
+          {
+            "id": "career-line-2",
+            "from": "career-now",
+            "to": "career-strength",
+            "label": ""
+          },
+          {
+            "id": "career-line-3",
+            "from": "career-now",
+            "to": "career-learning",
+            "label": ""
+          },
+          {
+            "id": "career-line-4",
+            "from": "career-strength",
+            "to": "career-opportunities",
+            "label": ""
+          },
+          {
+            "id": "career-line-5",
+            "from": "career-learning",
+            "to": "career-opportunities",
+            "label": ""
+          },
+          {
+            "id": "career-line-6",
+            "from": "career-opportunities",
+            "to": "career-actions",
+            "label": ""
+          }
+        ]
+      },
+      "markdown": "",
+      "annotations": [],
+      "views": 0,
+      "status": "published",
+      "createdAt": "2026-12-04T04:20:00.000Z",
+      "updatedAt": "2026-12-04T04:20:00.000Z"
+    },
+    {
       "id": "xmind_demo_20261203",
       "slug": "xmind-demo",
       "title": "XMind 预览：从想法到网站上线",

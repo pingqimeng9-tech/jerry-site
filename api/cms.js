@@ -145,6 +145,59 @@ async function commitFiles(changes, message) {
   return newCommit.sha;
 }
 const b64 = obj => Buffer.from(JSON.stringify(obj, null, 2), 'utf8').toString('base64');
+const CANVAS_CARD_TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker']);
+function validateInfiniteBoardData(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1 ||
+      !Array.isArray(value.items) || !Array.isArray(value.connections) ||
+      value.items.length > 500 || value.connections.length > 1500 ||
+      Buffer.byteLength(JSON.stringify(value), 'utf8') > 4 * 1024 * 1024) {
+    throw new Error('无限画布数据无效或超过限制');
+  }
+  const ids = new Set();
+  for (const item of value.items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        typeof item.id !== 'string' || !item.id || item.id.length > 80 || ids.has(item.id) ||
+        !CANVAS_CARD_TYPES.has(item.type) ||
+        !Number.isFinite(item.x) || !Number.isFinite(item.y) ||
+        Math.abs(item.x) > 10_000_000 || Math.abs(item.y) > 10_000_000 ||
+        !Number.isFinite(item.width) || item.width < 120 || item.width > 2000 ||
+        !Number.isFinite(item.height) || item.height < 80 || item.height > 2000) {
+      throw new Error('无限画布包含无效卡片');
+    }
+    ids.add(item.id);
+    for (const key of ['text', 'title', 'caption', 'description', 'emoji']) {
+      if (item[key] != null && (typeof item[key] !== 'string' || item[key].length > 20_000)) {
+        throw new Error('无限画布卡片文字过长或格式无效');
+      }
+    }
+    if (item.color != null && (typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color))) {
+      throw new Error('无限画布卡片颜色无效');
+    }
+    if (item.url != null) {
+      if (typeof item.url !== 'string' || item.url.length > 2048 ||
+          (!item.url.startsWith('/') && !/^https?:\/\//i.test(item.url))) {
+        throw new Error('无限画布媒体或链接地址无效');
+      }
+    }
+    if (item.size != null && (!Number.isFinite(item.size) || item.size < 0 || item.size > 100 * 1024 * 1024)) {
+      throw new Error('无限画布附件大小无效');
+    }
+    if (item.type === 'todo' && (!Array.isArray(item.tasks) || item.tasks.length > 200 ||
+        item.tasks.some(task => !task || typeof task.text !== 'string' || task.text.length > 2000 ||
+          typeof task.done !== 'boolean'))) {
+      throw new Error('无限画布待办清单格式无效');
+    }
+  }
+  for (const connection of value.connections) {
+    if (!connection || typeof connection !== 'object' ||
+        typeof connection.from !== 'string' || typeof connection.to !== 'string' ||
+        !ids.has(connection.from) || !ids.has(connection.to) || connection.from === connection.to ||
+        (connection.label != null && (typeof connection.label !== 'string' || connection.label.length > 500))) {
+      throw new Error('无限画布连线格式无效');
+    }
+  }
+  return value;
+}
 
 // ---------- 业务操作（与本地 server.js 行为一致） ----------
 async function opPostSave(body) {
@@ -177,8 +230,9 @@ async function opPostSave(body) {
   post.cover = (body.cover || '').trim();
   post.tags = Array.isArray(body.tags) ? body.tags : [];
   post.mood = (body.mood || '').trim();
-  post.format = body.format === 'xmind' ? 'xmind' : 'markdown';
+  post.format = body.format === 'xmind' ? 'xmind' : body.format === 'canvas' ? 'canvas' : 'markdown';
   if (post.format === 'xmind') {
+    delete post.canvasData;
     const xmindUrl = typeof body.xmindUrl === 'string' ? body.xmindUrl.trim() : '';
     const xmindData = body.xmindData;
     if (xmindData != null) {
@@ -200,11 +254,19 @@ async function opPostSave(body) {
     }
     post.xmindName = typeof body.xmindName === 'string' ? body.xmindName.trim().slice(0, 255) : '';
     post.markdown = '';
+  } else if (post.format === 'canvas') {
+    post.canvasData = validateInfiniteBoardData(body.canvasData);
+    delete post.xmindUrl;
+    delete post.xmindName;
+    delete post.xmindData;
+    delete post.xmindEngine;
+    post.markdown = '';
   } else {
     delete post.xmindUrl;
     delete post.xmindName;
     delete post.xmindData;
     delete post.xmindEngine;
+    delete post.canvasData;
     post.markdown = body.markdown || '';
   }
   post.annotations = Array.isArray(body.annotations) ? body.annotations : [];

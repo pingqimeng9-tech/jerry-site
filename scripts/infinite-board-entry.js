@@ -1,0 +1,1084 @@
+import './infinite-board-viewer.css';
+
+(() => {
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker']);
+  const PALETTE = ['#ffffff', '#fff4cc', '#e7f5ff', '#e9f8ef', '#fce7f3', '#f1eaff'];
+  const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  let boardSequence = 0;
+
+  const uid = () => `board-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const safeUrl = value => {
+    try {
+      const url = new URL(value, location.origin);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch {
+      return '';
+    }
+  };
+  const clone = value => JSON.parse(JSON.stringify(value));
+
+  function careerTemplate(title = '我的事业走向') {
+    const items = [
+      { id: uid(), type: 'note', x: -520, y: -70, width: 220, height: 150, color: '#e7f5ff', text: title },
+      { id: uid(), type: 'note', x: -220, y: -70, width: 220, height: 150, color: '#ffffff', text: '现在的我\n经验、兴趣与资源' },
+      { id: uid(), type: 'note', x: 90, y: -205, width: 220, height: 150, color: '#fff4cc', text: '想继续做的事\n让我有动力的方向' },
+      { id: uid(), type: 'note', x: 90, y: 80, width: 220, height: 150, color: '#e9f8ef', text: '需要补足的能力\n学习与实践' },
+      { id: uid(), type: 'note', x: 410, y: -70, width: 220, height: 150, color: '#f1eaff', text: '可能的机会\n行业、岗位、合作' },
+      { id: uid(), type: 'todo', x: 730, y: -70, width: 240, height: 190, color: '#ffffff', text: '下一步行动', tasks: [{ text: '写下一个小目标', done: false }, { text: '找一个人聊聊', done: false }] },
+      { id: uid(), type: 'sticker', x: 420, y: 185, width: 150, height: 140, color: '#fce7f3', emoji: '✨', text: '先试一小步' }
+    ];
+    const connections = [
+      [0, 1], [1, 2], [1, 3], [2, 4], [3, 4], [4, 5]
+    ].map(([from, to]) => ({ id: uid(), from: items[from].id, to: items[to].id, label: '' }));
+    return { version: 1, items, connections };
+  }
+
+  const templates = [
+    { id: 'career', name: '事业路线图', description: '从现状、能力与机会，整理到下一步行动。', make: careerTemplate },
+    {
+      id: 'brainstorm',
+      name: '灵感收集板',
+      description: '把灵感、参考资料和待办自由铺在一起。',
+      make: () => ({
+        version: 1,
+        items: [
+          { id: uid(), type: 'note', x: -260, y: -80, width: 230, height: 145, color: '#fff4cc', text: '中心想法\n先把灵感放下来' },
+          { id: uid(), type: 'note', x: 70, y: -220, width: 220, height: 145, color: '#e7f5ff', text: '参考与素材' },
+          { id: uid(), type: 'note', x: 70, y: 45, width: 220, height: 145, color: '#fce7f3', text: '还想探索的问题' },
+          { id: uid(), type: 'todo', x: 400, y: -80, width: 230, height: 170, color: '#e9f8ef', text: '接下来试试', tasks: [{ text: '挑一个方向', done: false }] },
+          { id: uid(), type: 'sticker', x: 405, y: 145, width: 145, height: 130, color: '#fff4cc', emoji: '💡', text: '保持好奇' }
+        ],
+        connections: []
+      })
+    },
+    {
+      id: 'storyboard',
+      name: '故事分镜',
+      description: '用卡片排布场景、画面和情绪线索。',
+      make: () => ({
+        version: 1,
+        items: [0, 1, 2, 3].map((number, index) => ({
+          id: uid(), type: 'note', x: index * 300 - 420, y: -80, width: 230, height: 160,
+          color: PALETTE[index % PALETTE.length], text: `场景 ${number + 1}\n画面、对白或动作`
+        })),
+        connections: []
+      })
+    }
+  ];
+
+  function control(label, title, action, className = '') {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = `jib-tool ${className}`.trim();
+    element.textContent = label;
+    element.title = title;
+    element.setAttribute('aria-label', title);
+    element.addEventListener('click', action);
+    return element;
+  }
+
+  function normalizeData(data) {
+    if (!data || data.version !== 1 || !Array.isArray(data.items) || !Array.isArray(data.connections)) {
+      throw new Error('无限画布数据格式无效');
+    }
+    if (data.items.length > 500 || data.connections.length > 1500) throw new Error('画布内容数量超过限制');
+    const ids = new Set();
+    const items = data.items.map(item => {
+      if (!item || typeof item !== 'object' || !TYPES.has(item.type) || typeof item.id !== 'string') {
+        throw new Error('画布中包含无法识别的卡片');
+      }
+      if (!item.id || ids.has(item.id) || !Number.isFinite(item.x) || !Number.isFinite(item.y) ||
+          !Number.isFinite(item.width) || !Number.isFinite(item.height)) {
+        throw new Error('画布卡片的位置或尺寸无效');
+      }
+      ids.add(item.id);
+      const color = item.color || '#ffffff';
+      if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('画布卡片颜色无效');
+      const next = {
+        ...item,
+        width: Math.min(1200, Math.max(150, item.width)),
+        height: Math.min(1200, Math.max(90, item.height)),
+        color
+      };
+      if (item.type === 'image' || item.type === 'video' || item.type === 'link' || item.type === 'file') {
+        next.url = item.url ? safeUrl(item.url) : '';
+        if (item.url && !next.url) throw new Error('画布包含无效的网址');
+      }
+      if (item.type === 'todo') next.tasks = Array.isArray(item.tasks) ? item.tasks : [];
+      return next;
+    });
+    const connections = data.connections.map(connection => {
+      if (!connection || !ids.has(connection.from) || !ids.has(connection.to) || connection.from === connection.to) {
+        throw new Error('画布包含无效连线');
+      }
+      return { id: String(connection.id || uid()), from: connection.from, to: connection.to, label: String(connection.label || '') };
+    });
+    return { version: 1, items, connections };
+  }
+
+  function renderData(data, host, options = {}) {
+    host.replaceChildren();
+    let board;
+    try {
+      board = normalizeData(data);
+    } catch (error) {
+      const message = document.createElement('div');
+      message.className = 'jib-error';
+      message.textContent = `画布无法打开：${error.message}`;
+      host.replaceChildren(message);
+      throw error;
+    }
+
+    const editable = options.editable === true;
+    const shell = document.createElement('section');
+    shell.className = `jib-shell${editable ? '' : ' jib-readonly'}`;
+    const viewport = document.createElement('div');
+    viewport.className = 'jib-viewport';
+    viewport.setAttribute('role', 'application');
+    viewport.setAttribute('aria-label', '无限画布，可拖动画布浏览，滚轮或双指缩放');
+    const world = document.createElement('div');
+    world.className = 'jib-world';
+    const connectorLayer = document.createElementNS(SVG_NS, 'svg');
+    connectorLayer.classList.add('jib-connectors');
+    const cardsLayer = document.createElement('div');
+    cardsLayer.className = 'jib-cards';
+    world.append(connectorLayer, cardsLayer);
+    viewport.append(world);
+    shell.append(viewport);
+    host.append(shell);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'jib-toolbar';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', '无限画布工具');
+    const status = document.createElement('div');
+    status.className = 'jib-status';
+    status.setAttribute('role', 'status');
+    shell.append(toolbar, status);
+    const cardElements = new Map();
+    const pointerPositions = new Map();
+    const resizeObserver = new ResizeObserver(() => {
+      if (!hasFitted) fitAll();
+    });
+    resizeObserver.observe(viewport);
+    let scale = 1;
+    let panX = 0;
+    let panY = 0;
+    let hasFitted = false;
+    let selectedId = '';
+    let connectionMode = false;
+    let connectionStartId = '';
+    let panStart = null;
+    let dragStart = null;
+    let pinchStart = null;
+    let changeTimer = 0;
+    let disposed = false;
+    const markerId = `jib-arrow-${++boardSequence}`;
+    const pointerCapture = event => {
+      try { viewport.setPointerCapture(event.pointerId); } catch {}
+    };
+
+    const getRect = () => viewport.getBoundingClientRect();
+    const getItem = id => board.items.find(item => item.id === id);
+    const setStatus = message => { status.textContent = message; };
+    const notifyChange = () => {
+      if (!editable || typeof options.onChange !== 'function') return;
+      window.clearTimeout(changeTimer);
+      changeTimer = window.setTimeout(() => options.onChange(getData()), 180);
+      setStatus('有未保存的画布更改');
+    };
+    const updateWorld = () => {
+      world.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+    };
+    const worldPointAt = (clientX, clientY) => {
+      const rect = getRect();
+      return {
+        x: (clientX - rect.left - rect.width / 2 - panX) / scale,
+        y: (clientY - rect.top - rect.height / 2 - panY) / scale
+      };
+    };
+    const updateCardPosition = item => {
+      const element = cardElements.get(item.id);
+      if (!element) return;
+      element.style.left = `${item.x}px`;
+      element.style.top = `${item.y}px`;
+      element.style.width = `${item.width}px`;
+      element.style.minHeight = `${item.height}px`;
+    };
+    const syncCardHeight = item => {
+      const element = cardElements.get(item.id);
+      if (!element) return;
+      const height = Math.max(90, element.offsetHeight);
+      if (Math.abs(height - item.height) > 1) {
+        item.height = height;
+        renderConnections();
+      }
+    };
+    const selectCard = id => {
+      selectedId = id || '';
+      cardElements.forEach((element, cardId) => element.classList.toggle('is-selected', cardId === selectedId));
+      const removeButton = toolbar.querySelector('[data-action="delete"]');
+      const editButton = toolbar.querySelector('[data-action="edit"]');
+      const colorButton = toolbar.querySelector('[data-action="color"]');
+      if (removeButton) removeButton.disabled = !selectedId;
+      if (editButton) editButton.disabled = !selectedId;
+      if (colorButton) colorButton.disabled = !selectedId;
+    };
+    const cardLabel = type => ({
+      note: '便签', todo: '待办', image: '图片', link: '链接', video: '视频', file: '文件', sticker: '贴纸'
+    })[type] || '卡片';
+
+    const renderCard = item => {
+      const card = document.createElement('article');
+      card.className = `jib-card jib-card-${item.type}`;
+      card.dataset.id = item.id;
+      card.style.setProperty('--jib-card-color', item.color);
+      cardElements.set(item.id, card);
+      updateCardPosition(item);
+
+      const header = document.createElement('header');
+      header.className = 'jib-card-header';
+      const type = document.createElement('span');
+      type.textContent = cardLabel(item.type);
+      const tools = document.createElement('div');
+      tools.className = 'jib-card-tools';
+      if (editable) {
+        const drag = document.createElement('button');
+        drag.type = 'button';
+        drag.className = 'jib-drag-handle';
+        drag.textContent = '⠿';
+        drag.title = '拖动卡片';
+        drag.setAttribute('aria-label', '拖动卡片');
+        tools.append(drag);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'jib-small-button';
+        remove.textContent = '×';
+        remove.title = '删除卡片';
+        remove.setAttribute('aria-label', '删除卡片');
+        remove.addEventListener('click', event => {
+          event.stopPropagation();
+          removeItem(item.id);
+        });
+        tools.append(remove);
+      }
+      header.append(type, tools);
+      card.append(header);
+
+      if (item.type === 'note') {
+        const text = document.createElement('div');
+        text.className = 'jib-card-content';
+        text.textContent = item.text || '';
+        text.dataset.placeholder = '写下一个想法…';
+        if (editable) {
+          text.contentEditable = 'true';
+          text.setAttribute('role', 'textbox');
+          text.setAttribute('aria-multiline', 'true');
+          text.addEventListener('input', () => { item.text = text.innerText; syncCardHeight(item); notifyChange(); });
+        }
+        card.append(text);
+      } else if (item.type === 'todo') {
+        const heading = document.createElement('div');
+        heading.className = 'jib-card-content';
+        heading.textContent = item.text || '待办事项';
+        if (editable) {
+          heading.contentEditable = 'true';
+          heading.setAttribute('role', 'textbox');
+          heading.addEventListener('input', () => { item.text = heading.innerText; syncCardHeight(item); notifyChange(); });
+        }
+        card.append(heading);
+        const list = document.createElement('div');
+        list.className = 'jib-todo-list';
+        item.tasks.forEach((task, index) => {
+          const row = document.createElement('label');
+          row.className = `jib-todo-row${task.done ? ' is-done' : ''}`;
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.checked = task.done === true;
+          check.disabled = !editable;
+          check.addEventListener('change', () => {
+            task.done = check.checked;
+            row.classList.toggle('is-done', task.done);
+            notifyChange();
+          });
+          const text = document.createElement('input');
+          text.type = 'text';
+          text.value = String(task.text || '');
+          text.placeholder = '待办内容';
+          text.readOnly = !editable;
+          text.addEventListener('input', () => { task.text = text.value; notifyChange(); });
+          text.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && editable) {
+              event.preventDefault();
+              addTask(item, index + 1, card);
+            }
+          });
+          row.append(check, text);
+          list.append(row);
+        });
+        card.append(list);
+        if (editable) {
+          const addTaskButton = document.createElement('button');
+          addTaskButton.type = 'button';
+          addTaskButton.className = 'jib-add-task';
+          addTaskButton.textContent = '+ 添加待办';
+          addTaskButton.addEventListener('click', () => addTask(item, item.tasks.length, card));
+          card.append(addTaskButton);
+        }
+      } else if (item.type === 'image') {
+        const src = safeUrl(item.url);
+        if (src) {
+          const image = document.createElement('img');
+          image.className = 'jib-image';
+          image.src = src;
+          image.alt = item.caption || item.title || '画布图片';
+          image.loading = 'lazy';
+          image.addEventListener('load', () => { syncCardHeight(item); notifyChange(); }, { once: true });
+          card.append(image);
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'jib-card-content';
+          empty.textContent = '图片地址不可用';
+          card.append(empty);
+        }
+        if (item.caption) {
+          const caption = document.createElement('div');
+          caption.className = 'jib-image-caption';
+          caption.textContent = item.caption;
+          card.append(caption);
+        }
+      } else if (item.type === 'video') {
+        const src = safeUrl(item.url);
+        if (src) {
+          const video = document.createElement('video');
+          video.className = 'jib-video';
+          video.src = src;
+          video.controls = true;
+          video.preload = 'metadata';
+          video.addEventListener('loadedmetadata', () => { syncCardHeight(item); notifyChange(); }, { once: true });
+          card.append(video);
+        } else {
+          const message = document.createElement('div');
+          message.className = 'jib-card-content';
+          message.textContent = '视频地址不可用';
+          card.append(message);
+        }
+        if (item.title) {
+          const caption = document.createElement('div');
+          caption.className = 'jib-image-caption';
+          caption.textContent = item.title;
+          card.append(caption);
+        }
+      } else if (item.type === 'file') {
+        const href = safeUrl(item.url);
+        const fileLink = document.createElement(editable ? 'div' : 'a');
+        fileLink.className = 'jib-link-card';
+        if (!editable && href) {
+          fileLink.href = href;
+          fileLink.target = '_blank';
+          fileLink.rel = 'noopener noreferrer';
+          fileLink.download = item.title || '';
+        }
+        const title = document.createElement('strong');
+        title.className = 'jib-link-title';
+        title.textContent = `📎 ${item.title || '附件'}`;
+        const address = document.createElement('span');
+        address.className = 'jib-link-url';
+        address.textContent = item.size ? `${(item.size / 1024 / 1024).toFixed(1)} MB` : href || '附件地址不可用';
+        fileLink.append(title, address);
+        card.append(fileLink);
+      } else if (item.type === 'link') {
+        const url = safeUrl(item.url);
+        const link = document.createElement(editable ? 'div' : 'a');
+        link.className = 'jib-link-card';
+        if (!editable && url) {
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+        const title = document.createElement('strong');
+        title.className = 'jib-link-title';
+        title.textContent = item.title || '网页链接';
+        const address = document.createElement('span');
+        address.className = 'jib-link-url';
+        address.textContent = url || '链接地址尚未设置';
+        link.append(title, address);
+        if (item.description) {
+          const description = document.createElement('span');
+          description.className = 'jib-link-description';
+          description.textContent = item.description;
+          link.append(description);
+        }
+        card.append(link);
+      } else if (item.type === 'sticker') {
+        const sticker = document.createElement('div');
+        sticker.className = 'jib-sticker';
+        const emoji = document.createElement('span');
+        emoji.className = 'jib-sticker-icon';
+        emoji.textContent = item.emoji || '✨';
+        const text = document.createElement('span');
+        text.className = 'jib-sticker-text';
+        text.textContent = item.text || '';
+        sticker.append(emoji, text);
+        card.append(sticker);
+      }
+
+      cardsLayer.append(card);
+      card.classList.toggle('is-selected', item.id === selectedId);
+      return card;
+    };
+
+    const renderConnections = () => {
+      connectorLayer.replaceChildren();
+      const itemsById = new Map(board.items.map(item => [item.id, item]));
+      const bounds = board.items.reduce((acc, item) => ({
+        minX: Math.min(acc.minX, item.x),
+        minY: Math.min(acc.minY, item.y),
+        maxX: Math.max(acc.maxX, item.x + item.width),
+        maxY: Math.max(acc.maxY, item.y + item.height)
+      }), { minX: 0, minY: 0, maxX: 1, maxY: 1 });
+      const padding = 90;
+      const left = bounds.minX - padding;
+      const top = bounds.minY - padding;
+      const width = Math.max(1, bounds.maxX - bounds.minX + padding * 2);
+      const height = Math.max(1, bounds.maxY - bounds.minY + padding * 2);
+      connectorLayer.style.left = `${left}px`;
+      connectorLayer.style.top = `${top}px`;
+      connectorLayer.style.width = `${width}px`;
+      connectorLayer.style.height = `${height}px`;
+      connectorLayer.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+      const defs = document.createElementNS(SVG_NS, 'defs');
+      const marker = document.createElementNS(SVG_NS, 'marker');
+      marker.setAttribute('id', markerId);
+      marker.setAttribute('viewBox', '0 0 10 10');
+      marker.setAttribute('refX', '8');
+      marker.setAttribute('refY', '5');
+      marker.setAttribute('markerWidth', '7');
+      marker.setAttribute('markerHeight', '7');
+      marker.setAttribute('orient', 'auto-start-reverse');
+      const arrow = document.createElementNS(SVG_NS, 'path');
+      arrow.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      arrow.setAttribute('fill', '#718096');
+      marker.append(arrow);
+      defs.append(marker);
+      connectorLayer.append(defs);
+
+      board.connections.forEach(connection => {
+        const from = itemsById.get(connection.from);
+        const to = itemsById.get(connection.to);
+        if (!from || !to) return;
+        const fromCx = from.x + from.width / 2;
+        const fromCy = from.y + from.height / 2;
+        const toCx = to.x + to.width / 2;
+        const toCy = to.y + to.height / 2;
+        const horizontal = Math.abs(toCx - fromCx) >= Math.abs(toCy - fromCy);
+        let start;
+        let end;
+        let bend;
+        if (horizontal) {
+          const direction = toCx >= fromCx ? 1 : -1;
+          start = { x: from.x + (direction > 0 ? from.width : 0), y: fromCy };
+          end = { x: to.x + (direction > 0 ? 0 : to.width), y: toCy };
+          bend = Math.max(36, Math.abs(end.x - start.x) * .42);
+          start.cx = start.x + direction * bend;
+          end.cx = end.x - direction * bend;
+          start.cy = start.y;
+          end.cy = end.y;
+        } else {
+          const direction = toCy >= fromCy ? 1 : -1;
+          start = { x: fromCx, y: from.y + (direction > 0 ? from.height : 0) };
+          end = { x: toCx, y: to.y + (direction > 0 ? 0 : to.height) };
+          bend = Math.max(36, Math.abs(end.y - start.y) * .42);
+          start.cx = start.x;
+          end.cx = end.x;
+          start.cy = start.y + direction * bend;
+          end.cy = end.y - direction * bend;
+        }
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.classList.add('jib-connection');
+        path.setAttribute('d', `M ${start.x - left} ${start.y - top} C ${start.cx - left} ${start.cy - top}, ${end.cx - left} ${end.cy - top}, ${end.x - left} ${end.y - top}`);
+        path.setAttribute('marker-end', `url(#${markerId})`);
+        connectorLayer.append(path);
+        if (connection.label) {
+          const label = document.createElementNS(SVG_NS, 'text');
+          label.setAttribute('x', String((start.x + end.x) / 2 - left));
+          label.setAttribute('y', String((start.y + end.y) / 2 - top - 7));
+          label.setAttribute('text-anchor', 'middle');
+          label.setAttribute('fill', '#64748b');
+          label.setAttribute('font-size', '11');
+          label.textContent = connection.label;
+          connectorLayer.append(label);
+        }
+      });
+    };
+
+    function renderAll() {
+      cardElements.clear();
+      cardsLayer.replaceChildren();
+      board.items.forEach(renderCard);
+      board.items.forEach(syncCardHeight);
+      renderConnections();
+      selectCard(selectedId);
+    }
+
+    function addTask(item, index, card) {
+      item.tasks.splice(index, 0, { text: '', done: false });
+      renderAll();
+      const newCard = cardElements.get(item.id);
+      const inputs = newCard?.querySelectorAll('.jib-todo-row input[type="text"]');
+      inputs?.[index]?.focus();
+      notifyChange();
+    }
+
+    function removeItem(id) {
+      board.items = board.items.filter(item => item.id !== id);
+      board.connections = board.connections.filter(connection => connection.from !== id && connection.to !== id);
+      if (selectedId === id) selectedId = '';
+      renderAll();
+      notifyChange();
+    }
+
+    function fitAll() {
+      const rect = getRect();
+      if (!rect.width || !rect.height) return;
+      if (!board.items.length) {
+        scale = 1;
+        panX = 0;
+        panY = 0;
+      } else {
+        const bounds = board.items.reduce((acc, item) => ({
+          minX: Math.min(acc.minX, item.x),
+          minY: Math.min(acc.minY, item.y),
+          maxX: Math.max(acc.maxX, item.x + item.width),
+          maxY: Math.max(acc.maxY, item.y + item.height)
+        }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+        const contentWidth = Math.max(1, bounds.maxX - bounds.minX);
+        const contentHeight = Math.max(1, bounds.maxY - bounds.minY);
+        const availableHeight = rect.height - (editable ? 130 : 36);
+        scale = Math.min(1.15, Math.max(.22, Math.min((rect.width - 80) / contentWidth, availableHeight / contentHeight)));
+        panX = -((bounds.minX + bounds.maxX) / 2) * scale;
+        panY = -((bounds.minY + bounds.maxY) / 2) * scale;
+      }
+      hasFitted = true;
+      updateWorld();
+    }
+
+    function zoomAt(nextScale, clientX, clientY) {
+      const rect = getRect();
+      const localX = clientX - rect.left - rect.width / 2;
+      const localY = clientY - rect.top - rect.height / 2;
+      const pointX = (localX - panX) / scale;
+      const pointY = (localY - panY) / scale;
+      scale = Math.min(4, Math.max(.1, nextScale));
+      panX = localX - pointX * scale;
+      panY = localY - pointY * scale;
+      updateWorld();
+      if (zoomLevel) zoomLevel.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function addCard(type, extra = {}) {
+      const width = type === 'todo' ? 240 : type === 'sticker' ? 150 : 220;
+      const height = type === 'sticker' ? 140 : type === 'todo' ? 175 : 145;
+      const center = worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
+      const offset = (board.items.length % 7) * 24;
+      const item = {
+        id: uid(), type, x: center.x - width / 2 + offset, y: center.y - height / 2 + offset,
+        width, height, color: PALETTE[board.items.length % PALETTE.length], ...extra
+      };
+      if (type === 'note') item.text ??= '写下你的想法';
+      if (type === 'todo') { item.text ??= '待办事项'; item.tasks ??= [{ text: '新任务', done: false }]; }
+      if (type === 'sticker') { item.emoji ??= '✨'; item.text ??= '灵感来了'; }
+      board.items.push(item);
+      renderAll();
+      selectCard(item.id);
+      notifyChange();
+    }
+
+    function openDialog(titleText, buildContent) {
+      const overlay = document.createElement('div');
+      overlay.className = 'jib-dialog-backdrop';
+      const dialog = document.createElement('section');
+      dialog.className = 'jib-dialog';
+      const header = document.createElement('header');
+      header.className = 'jib-dialog-header';
+      const heading = document.createElement('h2');
+      heading.textContent = titleText;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'jib-dialog-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', '关闭');
+      close.addEventListener('click', () => overlay.remove());
+      header.append(heading, close);
+      dialog.append(header, buildContent(overlay));
+      overlay.append(dialog);
+      overlay.addEventListener('click', event => {
+        if (event.target === overlay) overlay.remove();
+      });
+      shell.append(overlay);
+      close.focus();
+    }
+
+    function showTemplates() {
+      openDialog('选择一个起点', overlay => {
+        const grid = document.createElement('div');
+        grid.className = 'jib-template-grid';
+        templates.forEach(template => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'jib-template-card';
+          const name = document.createElement('strong');
+          name.textContent = template.name;
+          const description = document.createElement('span');
+          description.textContent = template.description;
+          card.append(name, description);
+          card.addEventListener('click', () => {
+            const next = template.make(options.title || '我的事业走向');
+            const shift = board.items.length ? worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2) : { x: 0, y: 0 };
+            const ids = new Map();
+            next.items.forEach(item => {
+              const oldId = item.id;
+              item.id = uid();
+              item.x += shift.x;
+              item.y += shift.y;
+              ids.set(oldId, item.id);
+            });
+            next.connections.forEach(connection => {
+              connection.id = uid();
+              connection.from = ids.get(connection.from);
+              connection.to = ids.get(connection.to);
+            });
+            board.items.push(...next.items);
+            board.connections.push(...next.connections);
+            renderAll();
+            fitAll();
+            notifyChange();
+            overlay.remove();
+          });
+          grid.append(card);
+        });
+        return grid;
+      });
+    }
+
+    function showMediaLibrary() {
+      setStatus('正在读取图片库…');
+      fetch('/api/media/library')
+        .then(async response => {
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error(result.error || `图片库读取失败（HTTP ${response.status}）`);
+          return result.images || [];
+        })
+        .then(images => {
+          openDialog('从图片库添加', overlay => {
+            const grid = document.createElement('div');
+            grid.className = 'jib-media-grid';
+            images.forEach(image => {
+              const src = safeUrl(image.url);
+              if (!src) return;
+              const card = document.createElement('button');
+              card.type = 'button';
+              card.className = 'jib-media-card';
+              const preview = document.createElement('img');
+              preview.src = src;
+              preview.alt = image.name || '图片';
+              preview.loading = 'lazy';
+              const name = document.createElement('span');
+              name.textContent = image.name || src;
+              card.append(preview, name);
+              card.addEventListener('click', () => {
+                addCard('image', { url: src, caption: image.name || '' });
+                overlay.remove();
+              });
+              grid.append(card);
+            });
+            if (!grid.childElementCount) {
+              const empty = document.createElement('p');
+              empty.className = 'jib-link-description';
+              empty.textContent = '图片库目前没有可用图片';
+              grid.append(empty);
+            }
+            return grid;
+          });
+          setStatus('图片库已加载');
+        })
+        .catch(error => {
+          setStatus(`图片库读取失败：${error.message}`);
+          console.error('Infinite board media library failed:', error);
+        });
+    }
+
+    function showLinkEditor(item = null) {
+      openDialog(item ? '编辑链接卡片' : '添加链接卡片', overlay => {
+        const form = document.createElement('form');
+        form.className = 'jib-dialog-form';
+        const field = (labelText, value, placeholder, multiline = false) => {
+          const label = document.createElement('label');
+          const caption = document.createElement('span');
+          caption.textContent = labelText;
+          const input = document.createElement(multiline ? 'textarea' : 'input');
+          if (!multiline) input.type = 'text';
+          input.value = value || '';
+          input.placeholder = placeholder;
+          label.append(caption, input);
+          form.append(label);
+          return input;
+        };
+        const title = field('标题', item?.title, '例如：参考资料');
+        const url = field('网址', item?.url, 'https://…');
+        const description = field('备注', item?.description, '补充说明（可选）', true);
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'jib-dialog-submit';
+        submit.textContent = item ? '保存链接' : '添加到画布';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          const href = safeUrl(url.value.trim());
+          if (!href) {
+            url.setCustomValidity('请输入 http 或 https 开头的有效网址');
+            url.reportValidity();
+            return;
+          }
+          url.setCustomValidity('');
+          if (item) {
+            item.title = title.value.trim() || href;
+            item.url = href;
+            item.description = description.value.trim();
+            renderAll();
+            notifyChange();
+          } else {
+            addCard('link', { title: title.value.trim() || href, url: href, description: description.value.trim() });
+          }
+          overlay.remove();
+        });
+        return form;
+      });
+    }
+
+    function showItemEditor() {
+      const item = getItem(selectedId);
+      if (!item) return;
+      if (item.type === 'link') {
+        showLinkEditor(item);
+        return;
+      }
+      openDialog('卡片属性', overlay => {
+        const form = document.createElement('form');
+        form.className = 'jib-dialog-form';
+        const label = document.createElement('label');
+        const caption = document.createElement('span');
+        caption.textContent = item.type === 'sticker' ? '贴纸文字' : '标题 / 说明';
+        const text = document.createElement('textarea');
+        text.value = item.type === 'image' ? item.caption || '' : item.text || '';
+        text.placeholder = '写点内容…';
+        label.append(caption, text);
+        form.append(label);
+        if (item.type === 'sticker') {
+          const emojiLabel = document.createElement('label');
+          const emojiCaption = document.createElement('span');
+          emojiCaption.textContent = '贴纸图案';
+          const emojiSelect = document.createElement('select');
+          EMOJIS.forEach(emoji => {
+            const option = document.createElement('option');
+            option.value = emoji;
+            option.textContent = emoji;
+            option.selected = emoji === item.emoji;
+            emojiSelect.append(option);
+          });
+          emojiLabel.append(emojiCaption, emojiSelect);
+          form.append(emojiLabel);
+          form.addEventListener('submit', event => { item.emoji = emojiSelect.value; });
+        }
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'jib-dialog-submit';
+        submit.textContent = '保存';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          if (item.type === 'image') item.caption = text.value.trim();
+          else item.text = text.value.trim();
+          renderAll();
+          notifyChange();
+          overlay.remove();
+        });
+        return form;
+      });
+    }
+
+    function showColorPicker() {
+      const item = getItem(selectedId);
+      if (!item) return;
+      openDialog('卡片颜色', () => {
+        const grid = document.createElement('div');
+        grid.className = 'jib-template-grid';
+        PALETTE.forEach(color => {
+          const swatch = document.createElement('button');
+          swatch.type = 'button';
+          swatch.className = 'jib-template-card';
+          swatch.style.background = color;
+          swatch.textContent = color;
+          swatch.addEventListener('click', () => {
+            item.color = color;
+            renderAll();
+            notifyChange();
+            shell.querySelector('.jib-dialog-backdrop')?.remove();
+          });
+          grid.append(swatch);
+        });
+        return grid;
+      });
+    }
+
+    function addSticker() {
+      openDialog('选择贴纸', overlay => {
+        const grid = document.createElement('div');
+        grid.className = 'jib-template-grid';
+        EMOJIS.forEach(emoji => {
+          const sticker = document.createElement('button');
+          sticker.type = 'button';
+          sticker.className = 'jib-template-card';
+          sticker.style.alignItems = 'center';
+          sticker.style.fontSize = '28px';
+          sticker.textContent = emoji;
+          sticker.addEventListener('click', () => {
+            addCard('sticker', { emoji, text: '添加一句想法' });
+            overlay.remove();
+          });
+          grid.append(sticker);
+        });
+        return grid;
+      });
+    }
+
+    function uploadFile(file) {
+      if (!file) return;
+      const isImage = file.type.startsWith('image/');
+      const isVideo = file.type.startsWith('video/');
+      const type = isImage ? 'image' : isVideo ? 'video' : 'file';
+      if (file.size > 100 * 1024 * 1024) {
+        setStatus('文件超过 100MB 限制');
+        return;
+      }
+      if (!window.JerryUpload?.uploadFile) {
+        setStatus('上传组件尚未就绪，请稍后重试');
+        return;
+      }
+      setStatus(`正在上传${isImage ? '图片' : isVideo ? '视频' : '附件'}…`);
+      window.JerryUpload.uploadFile(file, {
+        dir: isImage ? 'images/posts' : isVideo ? 'videos/posts' : 'files/posts',
+        onProgress: progress => setStatus(`上传中 ${progress}%`)
+      }).then(result => {
+        if (!result?.ok || !safeUrl(result.url)) throw new Error(result?.error || '上传返回了无效地址');
+        addCard(type, {
+          url: result.url,
+          caption: isImage ? file.name : undefined,
+          title: isImage ? undefined : file.name,
+          size: file.size
+        });
+        setStatus('文件已添加到画布');
+      }).catch(error => {
+        setStatus(`上传失败：${error.message}`);
+        console.error('Infinite board upload failed:', error);
+      });
+    }
+
+    let zoomLevel;
+    if (editable) {
+      const addNote = control('便签', '添加文字便签', () => addCard('note', { text: '写下你的想法' }));
+      const addTodo = control('待办', '添加待办清单', () => addCard('todo'));
+      const uploadInput = document.createElement('input');
+      uploadInput.type = 'file';
+      uploadInput.accept = 'image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip';
+      uploadInput.hidden = true;
+      uploadInput.addEventListener('change', () => {
+        uploadFile(uploadInput.files?.[0]);
+        uploadInput.value = '';
+      });
+      const uploadButton = control('上传', '上传图片、视频或附件', () => uploadInput.click());
+      const mediaButton = control('图库', '从已有图片中选择', showMediaLibrary);
+      const linkButton = control('链接', '添加网页链接卡片', () => showLinkEditor());
+      const stickerButton = control('贴纸', '添加贴纸', addSticker);
+      const connectButton = control('连线', '点击两张卡片连接它们', () => {
+        connectionMode = !connectionMode;
+        connectionStartId = '';
+        connectButton.setAttribute('aria-pressed', String(connectionMode));
+        shell.classList.toggle('jib-connect-mode', connectionMode);
+        setStatus(connectionMode ? '连线模式：依次点击起点和终点卡片' : '连线模式已关闭');
+      });
+      connectButton.dataset.action = 'connect';
+      const editButton = control('编辑', '编辑所选卡片属性', showItemEditor);
+      editButton.dataset.action = 'edit';
+      const colorButton = control('颜色', '更改所选卡片颜色', showColorPicker);
+      colorButton.dataset.action = 'color';
+      const deleteButton = control('删除', '删除所选卡片', () => selectedId && removeItem(selectedId));
+      deleteButton.dataset.action = 'delete';
+      const templateButton = control('模板', '从创作模板开始', showTemplates);
+      const fitButton = control('适配', '适配全部画布内容', fitAll);
+      const zoomOut = control('−', '缩小画布', () => zoomAt(scale / 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
+      zoomLevel = document.createElement('span');
+      zoomLevel.className = 'jib-zoom-level';
+      zoomLevel.textContent = '100%';
+      const zoomIn = control('+', '放大画布', () => zoomAt(scale * 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
+      toolbar.append(addNote, addTodo, uploadButton, mediaButton, linkButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, zoomOut, zoomLevel, zoomIn, uploadInput);
+      selectCard('');
+    }
+
+    viewport.addEventListener('pointerdown', event => {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointerPositions.size >= 2) {
+        const points = [...pointerPositions.values()];
+        const rect = getRect();
+        const centerX = (points[0].x + points[1].x) / 2;
+        const centerY = (points[0].y + points[1].y) / 2;
+        const worldPoint = worldPointAt(centerX, centerY);
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        pinchStart = { distance, scale, worldPoint, rect };
+        panStart = null;
+        dragStart = null;
+        pointerCapture(event);
+        event.preventDefault();
+        return;
+      }
+
+      const card = event.target.closest('.jib-card');
+      if (card) {
+        const id = card.dataset.id;
+        if (connectionMode && editable) {
+          if (!connectionStartId) {
+            connectionStartId = id;
+            selectCard(id);
+            setStatus('已选起点，请点选终点卡片');
+          } else if (connectionStartId !== id) {
+            board.connections.push({ id: uid(), from: connectionStartId, to: id, label: '' });
+            connectionStartId = '';
+            connectionMode = false;
+            shell.classList.remove('jib-connect-mode');
+            toolbar.querySelector('[data-action="connect"]')?.setAttribute('aria-pressed', 'false');
+            selectCard(id);
+            renderConnections();
+            notifyChange();
+            setStatus('已创建关联线');
+          }
+          event.preventDefault();
+          return;
+        }
+        selectCard(id);
+        if (!editable) {
+          if (event.target.closest('a,video,button,input')) return;
+          panStart = { clientX: event.clientX, clientY: event.clientY, x: panX, y: panY };
+          pointerCapture(event);
+          event.preventDefault();
+          return;
+        }
+        if (!event.target.closest('.jib-drag-handle')) return;
+        const item = getItem(id);
+        if (!item) return;
+        dragStart = { id, clientX: event.clientX, clientY: event.clientY, x: item.x, y: item.y };
+        card.classList.add('is-dragging');
+        pointerCapture(event);
+        event.preventDefault();
+        return;
+      }
+      if (event.target.closest('.jib-toolbar,.jib-dialog-backdrop')) return;
+      panStart = { clientX: event.clientX, clientY: event.clientY, x: panX, y: panY };
+      pointerCapture(event);
+      event.preventDefault();
+    });
+
+    viewport.addEventListener('pointermove', event => {
+      if (pointerPositions.has(event.pointerId)) pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinchStart && pointerPositions.size >= 2) {
+        const points = [...pointerPositions.values()];
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        const centerX = (points[0].x + points[1].x) / 2;
+        const centerY = (points[0].y + points[1].y) / 2;
+        const rect = getRect();
+        const localX = centerX - rect.left - rect.width / 2;
+        const localY = centerY - rect.top - rect.height / 2;
+        scale = Math.min(4, Math.max(.1, pinchStart.scale * distance / Math.max(1, pinchStart.distance)));
+        panX = localX - pinchStart.worldPoint.x * scale;
+        panY = localY - pinchStart.worldPoint.y * scale;
+        updateWorld();
+        if (zoomLevel) zoomLevel.textContent = `${Math.round(scale * 100)}%`;
+        event.preventDefault();
+      } else if (dragStart) {
+        const item = getItem(dragStart.id);
+        if (!item) return;
+        item.x = dragStart.x + (event.clientX - dragStart.clientX) / scale;
+        item.y = dragStart.y + (event.clientY - dragStart.clientY) / scale;
+        updateCardPosition(item);
+        renderConnections();
+        event.preventDefault();
+      } else if (panStart) {
+        panX = panStart.x + event.clientX - panStart.clientX;
+        panY = panStart.y + event.clientY - panStart.clientY;
+        updateWorld();
+        event.preventDefault();
+      }
+    });
+
+    const finishPointer = event => {
+      pointerPositions.delete(event.pointerId);
+      if (dragStart) {
+        cardElements.get(dragStart.id)?.classList.remove('is-dragging');
+        dragStart = null;
+        notifyChange();
+      }
+      if (pointerPositions.size < 2) pinchStart = null;
+      if (pointerPositions.size === 0) panStart = null;
+    };
+    viewport.addEventListener('pointerup', finishPointer);
+    viewport.addEventListener('pointercancel', finishPointer);
+    viewport.addEventListener('wheel', event => {
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        zoomAt(scale * Math.exp(-event.deltaY * .002), event.clientX, event.clientY);
+      } else {
+        panX -= event.deltaX;
+        panY -= event.deltaY;
+        updateWorld();
+      }
+    }, { passive: false });
+    viewport.addEventListener('keydown', event => {
+      if (!editable || event.target.closest('[contenteditable="true"],input,textarea')) return;
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+        event.preventDefault();
+        removeItem(selectedId);
+      }
+      if (event.key === 'Escape' && connectionMode) {
+        connectionMode = false;
+        connectionStartId = '';
+        shell.classList.remove('jib-connect-mode');
+        toolbar.querySelector('[data-action="connect"]')?.setAttribute('aria-pressed', 'false');
+      }
+    });
+    viewport.tabIndex = 0;
+
+    const getData = () => clone(board);
+    const state = {
+      getData,
+      dispose() {
+        disposed = true;
+        window.clearTimeout(changeTimer);
+        resizeObserver.disconnect();
+        shell.remove();
+      }
+    };
+    renderAll();
+    updateWorld();
+    requestAnimationFrame(() => { if (!disposed) fitAll(); });
+    setStatus(editable ? '拖动画布浏览 · 拖动卡片标题移动 · 双指缩放' : '');
+    return state;
+  }
+
+  window.JerryInfiniteBoard = {
+    createData: careerTemplate,
+    renderData,
+    templates: templates.map(({ id, name, description }) => ({ id, name, description }))
+  };
+})();

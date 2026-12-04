@@ -139,6 +139,60 @@ test('online CMS saves XMind metadata through mocked GitHub commits', async () =
     assert.equal(modernResponse.body.ok, true, JSON.stringify(modernResponse.body));
     assert.deepEqual(storedPosts.posts[0].xmindData, simpleMindMapData);
     assert.equal(storedPosts.posts[0].xmindEngine, 'simple-mind-map');
+
+    const canvasData = {
+      version: 1,
+      items: [
+        { id: 'goal', type: 'note', x: -180, y: 0, width: 220, height: 145, color: '#e7f5ff', text: '事业目标' },
+        { id: 'next', type: 'todo', x: 180, y: 0, width: 240, height: 175, color: '#ffffff', text: '下一步', tasks: [{ text: '制定计划', done: false }] }
+      ],
+      connections: [{ id: 'goal-next', from: 'goal', to: 'next', label: '' }]
+    };
+    const canvasResponse = {
+      headers: {},
+      setHeader(key, value) { this.headers[key] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    await handler({
+      method: 'POST',
+      query: { do: 'post-save' },
+      headers: { authorization: 'Bearer ' + token },
+      body: {
+        id: storedPosts.posts[0].id,
+        title: '无限画布测试',
+        format: 'canvas',
+        canvasData,
+        markdown: '# 不应残留',
+        status: 'published'
+      }
+    }, canvasResponse);
+    assert.equal(canvasResponse.body.ok, true, JSON.stringify(canvasResponse.body));
+    assert.equal(storedPosts.posts[0].format, 'canvas');
+    assert.deepEqual(storedPosts.posts[0].canvasData, canvasData);
+    assert.equal(storedPosts.posts[0].xmindData, undefined);
+    assert.equal(storedPosts.posts[0].markdown, '');
+
+    const invalidCanvasResponse = {
+      headers: {},
+      setHeader(key, value) { this.headers[key] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    await handler({
+      method: 'POST',
+      query: { do: 'post-save' },
+      headers: { authorization: 'Bearer ' + token },
+      body: {
+        id: storedPosts.posts[0].id,
+        title: '无效画布测试',
+        format: 'canvas',
+        canvasData: { version: 1, items: [{ id: 'bad', type: 'script', x: 0, y: 0, width: 220, height: 145 }], connections: [] },
+        status: 'published'
+      }
+    }, invalidCanvasResponse);
+    assert.equal(invalidCanvasResponse.body.ok, false);
+    assert.equal(storedPosts.posts[0].title, '无限画布测试');
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(oldEnv)) {
