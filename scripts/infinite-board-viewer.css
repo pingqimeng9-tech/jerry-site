@@ -198,6 +198,18 @@
 
 .jib-dialog-submit:disabled{opacity:.65;cursor:wait}
 
+/* ===== 网站卡片：直接内嵌实时预览 ===== */
+.jib-card-link{display:flex;flex-direction:column;background:#fff;border-color:#e2e8f0;border-radius:16px}
+.jib-card-link .jib-card-header{flex:none;padding:7px 10px 2px;color:#94a3b8}
+.jib-website-live{display:flex;flex:1;min-height:0;flex-direction:column}
+.jib-website-bar{display:flex;flex:none;align-items:center;gap:6px;min-height:42px;padding:7px 11px;border-bottom:1px solid #e2e8f0;background:#fbfdff}
+.jib-website-bar .jib-website-host{flex:1;min-width:0}
+.jib-website-bar .jib-website-title{max-width:45%;overflow:hidden;color:#94a3b8;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.jib-website-live-frame{height:280px;flex:none;min-height:0;border:0;border-radius:0;background:#f8fafc;overflow:hidden}
+.jib-website-screen{position:relative;width:100%;height:100%;overflow:hidden}
+.jib-website-live-frame .jib-website-iframe{position:absolute;top:0;left:0;transform-origin:0 0;border:0;background:#fff}
+.jib-website-live-fallback{display:grid;height:100%;place-items:center;padding:16px;color:#94a3b8;font-size:12px;text-align:center}
+
 /* ===== 最终视觉修正：浮动控制、便签质感、无框贴纸、预览折叠 ===== */
 .jib-card .jib-card-header{position:absolute;top:6px;right:6px;z-index:4;min-height:0;padding:4px;border-radius:9px;background:#0f172acc;opacity:0;color:#cbd5e1;letter-spacing:0;transition:opacity .15s ease;backdrop-filter:blur(4px)}
 .jib-card:hover .jib-card-header,.jib-card.is-selected .jib-card-header,.jib-card.is-dragging .jib-card-header{opacity:1}

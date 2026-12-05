@@ -370,8 +370,6 @@ import {
       header.append(tools);
       card.append(header);
     };
-    const linkPreviewState = new Map();
-
     const renderCard = item => {
       const card = document.createElement('article');
       card.className = `jib-card jib-card-${item.type}`;
@@ -462,139 +460,83 @@ import {
       } else if (item.type === 'link') {
         const url = safeUrl(item.url);
         const host = item.host || (() => { try { return new URL(url).hostname; } catch { return ''; } })();
-        const state = linkPreviewState.get(item.id) || { expanded: false, baseWidth: item.width, baseHeight: item.height };
-        linkPreviewState.set(item.id, state);
 
         const website = document.createElement('div');
-        website.className = 'jib-website';
-        const coverSrc = item.previewImage || item.cover || '';
-        if (coverSrc) {
-          const cover = document.createElement('button');
-          cover.type = 'button';
-          cover.className = 'jib-website-cover';
-          cover.title = '查看封面';
-          const coverImg = document.createElement('img');
-          coverImg.src = coverSrc;
-          coverImg.alt = '';
-          coverImg.loading = 'lazy';
-          coverImg.referrerPolicy = 'no-referrer';
-          coverImg.addEventListener('error', () => cover.remove(), { once: true });
-          cover.addEventListener('click', () => showLightbox(coverSrc, item.title || host));
-          cover.append(coverImg);
-          website.append(cover);
-        }
-        const main = document.createElement('div');
-        main.className = 'jib-website-main';
-        const top = document.createElement('div');
-        top.className = 'jib-website-top';
+        website.className = 'jib-website jib-website-live';
+
+        // 顶部信息条：favicon + 域名 + 标题 + 操作按钮
+        const bar = document.createElement('div');
+        bar.className = 'jib-website-bar';
         const fav = document.createElement('img');
         fav.className = 'jib-website-favicon';
         fav.alt = '';
-        fav.loading = 'lazy';
         fav.referrerPolicy = 'no-referrer';
         if (item.favicon) fav.src = item.favicon; else fav.style.display = 'none';
         fav.addEventListener('error', () => { fav.style.display = 'none'; }, { once: true });
         const hostLabel = document.createElement('span');
         hostLabel.className = 'jib-website-host';
         hostLabel.textContent = host || '网页链接';
-        top.append(fav, hostLabel);
-        const title = document.createElement('strong');
-        title.className = 'jib-website-title';
-        title.textContent = item.title || host || '网页链接';
-        const desc = document.createElement('span');
-        desc.className = 'jib-website-desc';
-        if (item.description) desc.textContent = item.description; else desc.style.display = 'none';
-        main.append(top, title, desc);
-        website.append(main);
-
-        const actions = document.createElement('div');
-        actions.className = 'jib-website-actions';
+        const titleLabel = document.createElement('span');
+        titleLabel.className = 'jib-website-title';
+        titleLabel.textContent = item.title || '';
+        if (!item.title) titleLabel.style.display = 'none';
+        const reloadBtn = document.createElement('button');
+        reloadBtn.type = 'button';
+        reloadBtn.className = 'jib-website-btn';
+        reloadBtn.textContent = '刷新';
+        reloadBtn.title = '重新加载预览';
         const openBtn = document.createElement('a');
-        openBtn.className = 'jib-website-btn';
+        openBtn.className = 'jib-website-btn jib-website-open';
         openBtn.textContent = '打开网站';
         openBtn.title = '在新标签页打开网站';
         if (url) { openBtn.href = url; openBtn.target = '_blank'; openBtn.rel = 'noopener noreferrer'; }
-        else { openBtn.setAttribute('aria-disabled', 'true'); openBtn.classList.add('is-disabled'); }
-        const toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        toggleBtn.className = 'jib-website-btn';
-        toggleBtn.textContent = '展开预览';
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'jib-website-btn';
-        copyBtn.textContent = '复制网址';
-        copyBtn.addEventListener('click', () => copyText(url || ''));
-        actions.append(openBtn, toggleBtn, copyBtn);
-        website.append(actions);
+        else openBtn.classList.add('is-disabled');
+        bar.append(fav, hostLabel, titleLabel, reloadBtn, openBtn);
+        website.append(bar);
 
-        const preview = document.createElement('div');
-        preview.className = 'jib-website-preview';
-        preview.hidden = true;
-        const previewFrame = document.createElement('div');
-        previewFrame.className = 'jib-website-frame';
-        const footer = document.createElement('div');
-        footer.className = 'jib-website-preview-footer';
-        const status = document.createElement('span');
-        status.className = 'jib-website-status';
-        const fallbackOpen = document.createElement('a');
-        fallbackOpen.className = 'jib-website-btn';
-        fallbackOpen.textContent = '在新窗口打开';
-        if (url) { fallbackOpen.href = url; fallbackOpen.target = '_blank'; fallbackOpen.rel = 'noopener noreferrer'; }
-        footer.append(status, fallbackOpen);
-        preview.append(previewFrame, footer);
-        website.append(preview);
-        card.append(website);
-
-        const buildFrame = () => {
-          previewFrame.replaceChildren();
+        // 实时预览：iframe 以固定虚拟视口(1280×800)渲染，再等比缩放到卡片宽度，
+        // 让网页内容按卡片大小同比缩小，同时保留真实可交互性（点击/滚动都可用）。
+        const VIRTUAL_W = 1280;
+        const VIRTUAL_H = 800;
+        const frame = document.createElement('div');
+        frame.className = 'jib-website-frame jib-website-live-frame';
+        const screen = document.createElement('div');
+        screen.className = 'jib-website-screen';
+        frame.append(screen);
+        if (url) {
           const iframe = document.createElement('iframe');
           iframe.className = 'jib-website-iframe';
           iframe.src = url;
-          iframe.title = item.title || '网站预览';
-          iframe.loading = 'lazy';
+          iframe.title = item.title || host || '网站预览';
           iframe.referrerPolicy = 'no-referrer';
-          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-downloads');
-          iframe.addEventListener('load', () => { item.previewStatus = 'ready'; status.textContent = '预览已加载（若空白说明网站禁止嵌入）'; });
-          iframe.addEventListener('error', () => { item.previewStatus = 'blocked'; status.textContent = '预览加载失败，请在新窗口打开'; });
-          previewFrame.append(iframe);
-        };
-        const expandPreview = () => {
-          if (!state.expanded) { state.baseWidth = item.width; state.baseHeight = item.height; }
-          state.expanded = true;
-          item.width = Math.max(item.width, 440);
-          item.height = Math.max(item.height, 360);
-          updateCardPosition(item);
-          preview.hidden = false;
-          toggleBtn.textContent = '收起预览';
-          item.previewStatus = 'loading';
-          status.textContent = '正在加载预览…';
-          buildFrame();
-          syncCardHeight(item);
-          renderConnections();
-          notifyChange();
-        };
-        const collapsePreview = () => {
-          state.expanded = false;
-          item.width = state.baseWidth || 300;
-          item.height = state.baseHeight || 200;
-          updateCardPosition(item);
-          preview.hidden = true;
-          toggleBtn.textContent = '展开预览';
-          item.previewStatus = 'idle';
-          status.textContent = '';
-          previewFrame.replaceChildren();
-          syncCardHeight(item);
-          renderConnections();
-          notifyChange();
-        };
-        toggleBtn.addEventListener('click', () => state.expanded ? collapsePreview() : expandPreview());
-        if (state.expanded && url) {
-          preview.hidden = false;
-          toggleBtn.textContent = '收起预览';
-          item.previewStatus = 'loading';
-          status.textContent = '正在加载预览…';
-          buildFrame();
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-downloads allow-modals');
+          iframe.addEventListener('load', () => { item.previewStatus = 'ready'; });
+          iframe.addEventListener('error', () => { item.previewStatus = 'blocked'; });
+          const fitPreview = () => {
+            const width = screen.clientWidth || Math.max(240, item.width - 24);
+            const scale = Math.max(0.18, Math.min(1, width / VIRTUAL_W));
+            iframe.style.width = VIRTUAL_W + 'px';
+            iframe.style.height = VIRTUAL_H + 'px';
+            iframe.style.transform = `scale(${scale})`;
+          };
+          screen.append(iframe);
+          fitPreview();
+          requestAnimationFrame(fitPreview);
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'jib-website-live-fallback';
+          empty.textContent = '尚未设置网址，点击「编辑」填写链接';
+          frame.append(empty);
         }
+        reloadBtn.addEventListener('click', () => {
+          const current = frame.querySelector('iframe');
+          if (current && url) {
+            current.src = 'about:blank';
+            requestAnimationFrame(() => { current.src = url; });
+          }
+        });
+        website.append(frame);
+        card.append(website);
       } else if (item.type === 'image') {
         const src = safeUrl(item.url);
         if (src) {
@@ -922,7 +864,7 @@ import {
 
     function addCard(type, extra = {}, position = null) {
       const sizes = {
-        note: [220, 150], todo: [240, 185], link: [300, 210], image: [240, 190],
+        note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
         gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110]
       };
       const [width, height] = sizes[type] || [220, 145];
@@ -1184,7 +1126,7 @@ import {
               description: description.value.trim() || meta?.description || '',
               favicon: meta?.favicon || '',
               previewImage: meta?.image || '',
-              previewMode: 'info',
+              previewMode: 'embed',
               previewStatus: 'idle'
             };
           };
