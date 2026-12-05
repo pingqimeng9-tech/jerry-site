@@ -30,6 +30,19 @@ import {
       return '';
     }
   };
+  // 链接卡片里用户手动输入的网址：不能按站内相对路径处理，
+  // 没写协议时自动补 https://，而不是拼上本站域名。
+  const normalizeExternalUrl = value => {
+    const input = String(value || '').trim();
+    if (!input) return '';
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(input) ? input : `https://${input}`;
+    try {
+      const url = new URL(candidate);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch {
+      return '';
+    }
+  };
   const clone = value => JSON.parse(JSON.stringify(value));
 
   function careerTemplate(title = '我的事业走向') {
@@ -1110,12 +1123,12 @@ import {
           form.append(label);
           return input;
         };
-        const url = field('网址', item?.url, 'https://…');
+        const url = field('网址', item?.url, 'https://… 或直接输入域名，如 bilibili.com');
         const title = field('标题', item?.title, '留空则自动读取网站信息');
         const description = field('简介', item?.description, '留空则自动读取（可选）', true);
         const status = document.createElement('p');
         status.className = 'jib-background-hint';
-        status.textContent = '输入网址后会自动读取网站标题、图标和封面。';
+        status.textContent = '输入网址后会自动读取网站标题、图标和封面。没写 http/https 时会自动补 https://，不会拼上本站域名。';
         form.append(status);
         const submit = document.createElement('button');
         submit.type = 'submit';
@@ -1124,9 +1137,9 @@ import {
         form.append(submit);
         form.addEventListener('submit', event => {
           event.preventDefault();
-          const href = safeUrl(url.value.trim());
+          const href = normalizeExternalUrl(url.value);
           if (!href) {
-            url.setCustomValidity('请输入 http 或 https 开头的有效网址');
+            url.setCustomValidity('请输入有效网址');
             url.reportValidity();
             return;
           }
