@@ -229,9 +229,12 @@ import {
     let connectionStartId = '';
     let panStart = null;
     let dragStart = null;
+    let resizeStart = null;
     let pinchStart = null;
     let changeTimer = 0;
     let disposed = false;
+    const WEBSITE_VIEW_W = 1280;
+    const WEBSITE_VIEW_H = 800;
     const markerId = `jib-arrow-${++boardSequence}`;
     const pointerCapture = event => {
       try { viewport.setPointerCapture(event.pointerId); } catch {}
@@ -281,6 +284,17 @@ import {
         item.height = height;
         renderConnections();
       }
+    };
+    const fitWebsitePreview = screen => {
+      if (!screen) return;
+      const iframe = screen.querySelector('iframe');
+      if (!iframe) return;
+      const width = screen.clientWidth || 240;
+      const height = screen.clientHeight || 280;
+      const scale = Math.max(0.12, Math.min(1, width / WEBSITE_VIEW_W, height / WEBSITE_VIEW_H));
+      iframe.style.width = `${WEBSITE_VIEW_W}px`;
+      iframe.style.height = `${WEBSITE_VIEW_H}px`;
+      iframe.style.transform = `scale(${scale})`;
     };
     const selectCard = id => {
       selectedId = id || '';
@@ -378,6 +392,14 @@ import {
       cardElements.set(item.id, card);
       updateCardPosition(item);
       makeCardHeader(card, item);
+      if (editable && item.type !== 'sticker') {
+        const resizeHandle = document.createElement('button');
+        resizeHandle.type = 'button';
+        resizeHandle.className = 'jib-resize-handle';
+        resizeHandle.title = '拖动调整大小';
+        resizeHandle.setAttribute('aria-label', '调整大小');
+        card.append(resizeHandle);
+      }
 
       if (item.type === 'note') {
         const text = document.createElement('div');
@@ -496,10 +518,9 @@ import {
 
         // 实时预览：iframe 以固定虚拟视口(1280×800)渲染，再等比缩放到卡片宽度，
         // 让网页内容按卡片大小同比缩小，同时保留真实可交互性（点击/滚动都可用）。
-        const VIRTUAL_W = 1280;
-        const VIRTUAL_H = 800;
         const frame = document.createElement('div');
         frame.className = 'jib-website-frame jib-website-live-frame';
+        frame.style.height = `${Math.max(160, item.height - 80)}px`;
         const screen = document.createElement('div');
         screen.className = 'jib-website-screen';
         frame.append(screen);
@@ -512,16 +533,9 @@ import {
           iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-downloads allow-modals');
           iframe.addEventListener('load', () => { item.previewStatus = 'ready'; });
           iframe.addEventListener('error', () => { item.previewStatus = 'blocked'; });
-          const fitPreview = () => {
-            const width = screen.clientWidth || Math.max(240, item.width - 24);
-            const scale = Math.max(0.18, Math.min(1, width / VIRTUAL_W));
-            iframe.style.width = VIRTUAL_W + 'px';
-            iframe.style.height = VIRTUAL_H + 'px';
-            iframe.style.transform = `scale(${scale})`;
-          };
           screen.append(iframe);
-          fitPreview();
-          requestAnimationFrame(fitPreview);
+          fitWebsitePreview(screen);
+          requestAnimationFrame(() => fitWebsitePreview(screen));
         } else {
           const empty = document.createElement('div');
           empty.className = 'jib-website-live-fallback';
@@ -1583,6 +1597,16 @@ import {
           event.preventDefault();
           return;
         }
+        if (event.target.closest('.jib-resize-handle')) {
+          const item = getItem(id);
+          if (item) {
+            resizeStart = { id, clientX: event.clientX, clientY: event.clientY, width: item.width, height: item.height };
+            card.classList.add('is-resizing');
+            pointerCapture(event);
+            event.preventDefault();
+          }
+          return;
+        }
         if (!event.target.closest('.jib-drag-handle')) return;
         const item = getItem(id);
         if (!item) return;
@@ -1622,6 +1646,22 @@ import {
         updateCardPosition(item);
         renderConnections();
         event.preventDefault();
+      } else if (resizeStart) {
+        const item = getItem(resizeStart.id);
+        if (!item) return;
+        const dx = (event.clientX - resizeStart.clientX) / scale;
+        const dy = (event.clientY - resizeStart.clientY) / scale;
+        item.width = Math.min(1200, Math.max(160, resizeStart.width + dx));
+        item.height = Math.min(1200, Math.max(90, resizeStart.height + dy));
+        updateCardPosition(item);
+        const card = cardElements.get(item.id);
+        if (card) {
+          const frame = card.querySelector('.jib-website-live-frame');
+          if (frame) frame.style.height = `${Math.max(160, item.height - 80)}px`;
+          fitWebsitePreview(card.querySelector('.jib-website-screen'));
+        }
+        renderConnections();
+        event.preventDefault();
       } else if (panStart) {
         panX = panStart.x + event.clientX - panStart.clientX;
         panY = panStart.y + event.clientY - panStart.clientY;
@@ -1635,6 +1675,11 @@ import {
       if (dragStart) {
         cardElements.get(dragStart.id)?.classList.remove('is-dragging');
         dragStart = null;
+        notifyChange();
+      }
+      if (resizeStart) {
+        cardElements.get(resizeStart.id)?.classList.remove('is-resizing');
+        resizeStart = null;
         notifyChange();
       }
       if (pointerPositions.size < 2) pinchStart = null;
