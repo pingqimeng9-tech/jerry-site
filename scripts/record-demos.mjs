@@ -3,8 +3,10 @@
 // 然后上传 GitHub Release，并生成 site/data/template-videos.json
 //
 // 用法：
-//   node scripts/record-demos.mjs --host=http://localhost:5173
-//   node scripts/record-demos.mjs --host=http://localhost:5173 --upload
+//   node scripts/record-demos.mjs                        # 录制全部（默认 http://localhost:5858）
+//   node scripts/record-demos.mjs --only=cursors          # 只录一个模板（试点）
+//   node scripts/record-demos.mjs --upload                # 录制全部并上传 Release
+//   node scripts/record-demos.mjs --only=cursors --upload # 只录并上传一个模板
 //
 // 要求：
 //   1. 本地服务已启动（录制对象就是本地首页）
@@ -21,9 +23,13 @@ const pick = (flag, fallback) => {
   const hit = argv.find(a => a.startsWith(flag));
   return hit ? hit.split('=')[1] : fallback;
 };
-const HOST = pick('--host=', 'http://localhost:5173').replace(/\/$/, '');
+// 默认使用 server.js 的内部服务端口（server.js 监听 0.0.0.0:5858）。
+// 在 GitHub Codespaces 内直接命中 http://localhost:<port>，无需公网转发即可录制。
+const LOCAL_PORT = process.env.PORT || 5858;
+const HOST = pick('--host=', `http://localhost:${LOCAL_PORT}`).replace(/\/$/, '');
 const OUT = resolve(pick('--out=', 'scripts/demos-out'));
 const UPLOAD = argv.includes('--upload');
+const ONLY = pick('--only=', '');
 const SECONDS = 4;
 const VIEW_W = 1000, VIEW_H = 625; // 与运行时 FRAME_W / iframe 高度一致
 const RELEASE_TAG = pick('--tag=', 'demos/v1');
@@ -66,11 +72,13 @@ async function main() {
   const ids = await page.evaluate(() => (window.__JERRY_TEMPLATES || []).map(t => t.id));
   await page.close();
   if (!ids.length) throw new Error('未读取到模板清单：请确认服务已启动且模板脚本已加载');
+  if (ONLY && !ids.includes(ONLY)) throw new Error(`模板 ${ONLY} 不存在于注册表中，可用：${ids.join(', ')}`);
 
-  console.log(`共 ${ids.length} 个模板，每个录 ${SECONDS} 秒。`);
+  console.log(`共 ${ids.length} 个模板，每个录 ${SECONDS} 秒${ONLY ? `（仅录制 ${ONLY}）` : ''}。`);
 
   const files = {};
   for (const id of ids) {
+    if (ONLY && id !== ONLY) continue;
     console.log(`▶ 录制 ${id}`);
     const rawDir = join(OUT, 'raw');
     const context = await browser.newContext({

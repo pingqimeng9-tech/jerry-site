@@ -815,8 +815,8 @@ const videoIO=new IntersectionObserver(es=>es.forEach(en=>{const v=en.target;if(
 function mountVideoCard(fr,id){
   const v=TEMPLATE_VIDEOS[id];
   if(!v||!v.video){
-    const t=TPL.find(x=>x.id===id);
-    fr.innerHTML=`<div class="gc-ph"><b>${t?esc(t.name):esc(id)}</b><small>预览视频未录制</small></div>`;
+    // 无视频 URL：兜底保留原代码演示动画（实时 iframe），禁止显示占位
+    ioG.observe(fr);roG.observe(fr);
     return;
   }
   const vid=document.createElement('video');
