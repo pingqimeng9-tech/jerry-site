@@ -280,6 +280,7 @@ import {
     let undoStack = [];
     let redoStack = [];
     let txSnapshot = null;
+    let drawer = null;
     const WEBSITE_VIEW_W = 1280;
     const WEBSITE_VIEW_H = 800;
     const markerId = `jib-arrow-${++boardSequence}`;
@@ -294,7 +295,9 @@ import {
     const isSelected = id => selectedIds.has(id);
     const updateToolbarState = () => {
       const has = selectedIds.size > 0;
-      toolbar.querySelectorAll('[data-action="edit"],[data-action="delete"],[data-action="color"],[data-action="copy"],[data-action="duplicate"],[data-action="layers"]').forEach(button => { button.disabled = !has; });
+      const selectors = '[data-action="edit"],[data-action="delete"],[data-action="color"],[data-action="copy"],[data-action="duplicate"],[data-action="layers"]';
+      toolbar.querySelectorAll(selectors).forEach(button => { button.disabled = !has; });
+      if (drawer) drawer.querySelectorAll(selectors).forEach(button => { button.disabled = !has; });
       const undoButton = toolbar.querySelector('[data-action="undo"]');
       const redoButton = toolbar.querySelector('[data-action="redo"]');
       if (undoButton) undoButton.disabled = undoStack.length === 0;
@@ -1869,9 +1872,10 @@ import {
         uploadFile(uploadInput.files?.[0]);
         uploadInput.value = '';
       });
+      shell.append(uploadInput);
       const uploadButton = control('上传', '上传图片、视频或附件', () => uploadInput.click());
-      const mediaButton = control('图库', '添加单张图片节点', showMediaLibrary);
-      const galleryButton = control('图库', '添加多图图库节点', () => addCard('gallery'));
+      const mediaButton = control('单图', '从图片库添加单张图片', showMediaLibrary);
+      const galleryButton = control('多图', '添加多图图库节点', () => addCard('gallery'));
       const linkButton = control('链接', '添加网站链接（自动读取网站信息）', () => showLinkEditor());
       const referenceButton = control('引用', '为选中的卡片创建引用节点', () => {
         const targetId = primaryId();
@@ -1914,7 +1918,20 @@ import {
       zoomLevel.className = 'jib-zoom-level';
       zoomLevel.textContent = '100%';
       const zoomIn = control('+', '放大画布', () => zoomAt(scale * 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
-      toolbar.append(addNote, addTodo, uploadButton, mediaButton, galleryButton, linkButton, referenceButton, stickerButton, connectButton, undoButton, redoButton, copyButton, duplicateButton, layersButton, gridButton, editButton, colorButton, deleteButton, templateButton, fitButton, backgroundButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
+      drawer = document.createElement('div');
+      drawer.className = 'jib-drawer';
+      drawer.setAttribute('aria-label', '更多画布工具');
+      const drawerHeading = document.createElement('div');
+      drawerHeading.className = 'jib-drawer-heading';
+      drawerHeading.textContent = '更多工具';
+      drawer.append(drawerHeading);
+      shell.append(drawer);
+      const moreButton = control('更多', '展开或收起更多画布工具', () => {
+        const open = shell.classList.toggle('jib-drawer-open');
+        moreButton.setAttribute('aria-pressed', String(open));
+      });
+      toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
+      drawer.append(mediaButton, galleryButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
