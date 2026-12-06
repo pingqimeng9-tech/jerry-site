@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "releaseTag": "demos/v1",
+  "note": "模板画廊预览视频清单。video/poster 指向 GitHub Release 附件，二进制绝不入库，仅提交本 JSON。由 scripts/record-demos.mjs 生成。",
+  "files": {}
+}

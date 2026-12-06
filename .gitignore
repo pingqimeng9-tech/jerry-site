@@ -44,3 +44,6 @@ site/videos/posts/muogm3zk_ssstwitter.com_1790782314500.mp4
 # Playwright
 test-results/
 playwright-report/
+
+# 模板演示视频录制产物（二进制绝不入库，只提交 site/data/template-videos.json）
+scripts/demos-out/
