@@ -14,7 +14,7 @@ import {
 } from './infinite-board-stickers.mjs';
 
 (() => {
-  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference']);
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article']);
   const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -136,9 +136,10 @@ import {
         color,
         z: Number.isFinite(item.z) ? item.z : 0,
         locked: item.locked === true,
-        hidden: item.hidden === true
+        hidden: item.hidden === true,
+        rotation: Number.isFinite(item.rotation) ? item.rotation : 0
       };
-      if (item.type === 'image' || item.type === 'video' || item.type === 'link' || item.type === 'file') {
+      if (item.type === 'image' || item.type === 'video' || item.type === 'audio' || item.type === 'link' || item.type === 'file') {
         next.url = item.url ? safeUrl(item.url) : '';
         if (item.url && !next.url) throw new Error('画布包含无效的网址');
       }
@@ -153,6 +154,11 @@ import {
         if (!next.host && next.url) { try { next.host = new URL(next.url).hostname; } catch {} }
       }
       if (item.type === 'todo') next.tasks = Array.isArray(item.tasks) ? item.tasks : [];
+      if (item.type === 'article') {
+        next.title = typeof item.title === 'string' ? item.title : '';
+        next.body = typeof item.body === 'string' ? item.body : '';
+        next.collapsed = item.collapsed === true;
+      }
       if (item.type === 'gallery') {
         next.images = Array.isArray(item.images) ? item.images.map(img => ({
           url: safeUrl(img?.url) || '',
@@ -621,7 +627,7 @@ import {
       iframe.style.transform = `scale(${scale})`;
     };
     const cardLabel = type => ({
-      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用'
+      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章'
     })[type] || '卡片';
     const formatBytes = size => {
       if (!Number.isFinite(size) || size <= 0) return '';
@@ -705,6 +711,7 @@ import {
       applyCardColor(card, item.color);
       cardElements.set(item.id, card);
       updateCardPosition(item);
+      if (Number.isFinite(item.rotation) && item.rotation) card.style.transform = `rotate(${item.rotation}deg)`;
       makeCardHeader(card, item);
       if (editable && item.type !== 'sticker') {
         const resizeHandle = document.createElement('button');
@@ -1060,6 +1067,71 @@ import {
           if (href.startsWith('/')) open.download = name;
           card.append(open);
         }
+      } else if (item.type === 'audio') {
+        const src = safeUrl(item.url);
+        const head = document.createElement('div');
+        head.className = 'jib-audio-head';
+        const name = document.createElement('strong');
+        name.className = 'jib-file-name';
+        name.textContent = item.title || (src ? src.split('/').pop().split('?')[0] : '') || '音频';
+        head.append(name);
+        card.append(head);
+        if (src) {
+          const audio = document.createElement('audio');
+          audio.className = 'jib-audio';
+          audio.src = src;
+          audio.controls = true;
+          audio.preload = 'metadata';
+          card.append(audio);
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'jib-note-body';
+          empty.textContent = '音频地址不可用';
+          card.append(empty);
+        }
+      } else if (item.type === 'article') {
+        const head = document.createElement('div');
+        head.className = 'jib-article-head';
+        const title = document.createElement('div');
+        title.className = 'jib-article-title';
+        title.textContent = item.title || '文章';
+        if (editable) {
+          title.contentEditable = 'true';
+          title.addEventListener('focus', txBegin);
+          title.addEventListener('blur', txCommit);
+          title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
+        }
+        const count = document.createElement('span');
+        count.className = 'jib-article-count';
+        const updateCount = () => { count.textContent = `${(item.body || '').replace(/\s+/g, '').length} 字`; };
+        head.append(title, count);
+        card.append(head);
+        updateCount();
+        const body = document.createElement('div');
+        body.className = `jib-article-body${item.collapsed ? ' is-collapsed' : ''}`;
+        body.textContent = item.body || '';
+        body.dataset.placeholder = '开始写作…';
+        if (editable) {
+          body.contentEditable = 'true';
+          body.setAttribute('role', 'textbox');
+          body.addEventListener('focus', txBegin);
+          body.addEventListener('blur', txCommit);
+          body.addEventListener('input', () => { item.body = body.innerText; updateCount(); syncCardHeight(item); notifyChange(); });
+        }
+        card.append(body);
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'jib-add-task';
+        toggle.textContent = item.collapsed ? '展开阅读' : '收起';
+        toggle.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.collapsed = !item.collapsed;
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
+        card.append(toggle);
       } else if (item.type === 'reference') {
         const target = getItem(item.targetId);
         const body = document.createElement('div');
@@ -1294,7 +1366,8 @@ import {
     function addCard(type, extra = {}, position = null) {
       const sizes = {
         note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
-        gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110]
+        gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110],
+        audio: [280, 110], article: [320, 230]
       };
       const [width, height] = sizes[type] || [220, 145];
       const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
@@ -1308,6 +1381,8 @@ import {
       if (type === 'sticker') { item.emoji ??= '✨'; item.text ??= '灵感来了'; }
       if (type === 'gallery') { item.images ??= []; item.text ??= '图库'; }
       if (type === 'link') { item.previewMode ??= 'info'; item.previewStatus ??= 'idle'; }
+      if (type === 'audio') item.title ??= '';
+      if (type === 'article') { item.title ??= '文章'; item.body ??= ''; item.collapsed ??= false; }
       txBegin();
       board.items.push(item);
       renderAll();
@@ -1754,10 +1829,29 @@ import {
         const caption = document.createElement('span');
         caption.textContent = item.type === 'sticker' ? '贴纸文字' : item.type === 'gallery' ? '图库标题' : item.type === 'reference' ? '引用备注' : '标题 / 说明';
         const text = document.createElement('textarea');
-        text.value = item.type === 'image' ? item.caption || '' : item.type === 'video' || item.type === 'file' ? item.title || '' : item.text || '';
+        text.value = item.type === 'image' ? item.caption || '' : ['video', 'file', 'audio', 'article'].includes(item.type) ? item.title || '' : item.text || '';
         text.placeholder = '写点内容…';
         label.append(caption, text);
         form.append(label);
+        let cardRotateInput = null;
+        if (item.type === 'note' || item.type === 'image') {
+          const rotateLabel = document.createElement('label');
+          const rotateCap = document.createElement('span');
+          rotateCap.textContent = `旋转：${item.rotation || 0}°`;
+          cardRotateInput = document.createElement('input');
+          cardRotateInput.type = 'range';
+          cardRotateInput.min = '0';
+          cardRotateInput.max = '345';
+          cardRotateInput.step = '15';
+          cardRotateInput.value = String(item.rotation || 0);
+          cardRotateInput.addEventListener('input', () => {
+            rotateCap.textContent = `旋转：${cardRotateInput.value}°`;
+            const el = cardElements.get(item.id);
+            if (el) el.style.transform = Number(cardRotateInput.value) ? `rotate(${cardRotateInput.value}deg)` : '';
+          });
+          rotateLabel.append(rotateCap, cardRotateInput);
+          form.append(rotateLabel);
+        }
         let emojiSelect = null;
         let scaleInput = null;
         let rotationInput = null;
@@ -1809,8 +1903,9 @@ import {
           event.preventDefault();
           txBegin();
           if (item.type === 'image') item.caption = text.value.trim();
-          else if (item.type === 'video' || item.type === 'file') item.title = text.value.trim();
+          else if (['video', 'file', 'audio', 'article'].includes(item.type)) item.title = text.value.trim();
           else item.text = text.value.trim();
+          if (cardRotateInput) item.rotation = Number(cardRotateInput.value);
           if (item.type === 'sticker') {
             if (emojiSelect) item.emoji = emojiSelect.value;
             item.scale = Number(scaleInput.value);
@@ -2034,11 +2129,12 @@ import {
       });
     }
 
-    function uploadFile(file) {
+    function uploadFile(file, position = null) {
       if (!file) return;
       const isImage = file.type.startsWith('image/');
       const isVideo = file.type.startsWith('video/');
-      const type = isImage ? 'image' : isVideo ? 'video' : 'file';
+      const isAudio = file.type.startsWith('audio/');
+      const type = isImage ? 'image' : isVideo ? 'video' : isAudio ? 'audio' : 'file';
       if (file.size > 100 * 1024 * 1024) {
         setStatus('文件超过 100MB 限制');
         return;
@@ -2047,7 +2143,7 @@ import {
         setStatus('上传组件尚未就绪，请稍后重试');
         return;
       }
-      setStatus(`正在上传${isImage ? '图片' : isVideo ? '视频' : '附件'}…`);
+      setStatus(`正在上传${isImage ? '图片' : isVideo ? '视频' : isAudio ? '音频' : '附件'}…`);
       window.JerryUpload.uploadFile(file, {
         dir: isImage ? 'images/posts' : isVideo ? 'videos/posts' : 'files/posts',
         onProgress: progress => setStatus(`上传中 ${progress}%`)
@@ -2058,7 +2154,7 @@ import {
           caption: isImage ? file.name : undefined,
           title: isImage ? undefined : file.name,
           size: file.size
-        });
+        }, position);
         setStatus('文件已添加到画布');
       }).catch(error => {
         setStatus(`上传失败：${error.message}`);
@@ -2076,12 +2172,15 @@ import {
     if (editable) {
       const addNote = control('便签', '添加文字便签', () => addCard('note', { text: '写下你的想法' }));
       const addTodo = control('待办', '添加待办清单', () => addCard('todo'));
+      const audioButton = control('音频', '添加音频播放器节点', () => addCard('audio'));
+      const articleButton = control('文章', '添加可写作的文章节点', () => addCard('article'));
       const uploadInput = document.createElement('input');
       uploadInput.type = 'file';
-      uploadInput.accept = 'image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip';
+      uploadInput.multiple = true;
+      uploadInput.accept = 'image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip';
       uploadInput.hidden = true;
       uploadInput.addEventListener('change', () => {
-        uploadFile(uploadInput.files?.[0]);
+        Array.from(uploadInput.files || []).forEach(file => uploadFile(file));
         uploadInput.value = '';
       });
       shell.append(uploadInput);
@@ -2143,7 +2242,7 @@ import {
         moreButton.setAttribute('aria-pressed', String(open));
       });
       toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
-      drawer.append(mediaButton, galleryButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
+      drawer.append(mediaButton, galleryButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
@@ -2153,22 +2252,48 @@ import {
     }
 
     shell.addEventListener('dragover', event => {
-      if (!Array.from(event.dataTransfer?.types || []).includes(STICKER_DRAG_TYPE)) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-      shell.classList.add('jib-sticker-drop-active');
+      const types = Array.from(event.dataTransfer?.types || []);
+      if (types.includes(STICKER_DRAG_TYPE)) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        shell.classList.add('jib-sticker-drop-active');
+        return;
+      }
+      if (editable && types.includes('Files')) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        shell.classList.add('jib-sticker-drop-active');
+      }
     });
     shell.addEventListener('dragleave', event => {
       if (!shell.contains(event.relatedTarget)) shell.classList.remove('jib-sticker-drop-active');
     });
     shell.addEventListener('drop', event => {
-      if (!Array.from(event.dataTransfer?.types || []).includes(STICKER_DRAG_TYPE)) return;
-      event.preventDefault();
-      shell.classList.remove('jib-sticker-drop-active');
-      const key = event.dataTransfer?.getData(STICKER_DRAG_TYPE) || '';
-      const position = worldPointAt(event.clientX, event.clientY);
-      addStickerSelection(key, position);
-      shell.querySelector('.jib-dialog-backdrop')?.remove();
+      const types = Array.from(event.dataTransfer?.types || []);
+      if (types.includes(STICKER_DRAG_TYPE)) {
+        event.preventDefault();
+        shell.classList.remove('jib-sticker-drop-active');
+        const key = event.dataTransfer?.getData(STICKER_DRAG_TYPE) || '';
+        const position = worldPointAt(event.clientX, event.clientY);
+        addStickerSelection(key, position);
+        shell.querySelector('.jib-dialog-backdrop')?.remove();
+        return;
+      }
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (editable && files.length) {
+        event.preventDefault();
+        shell.classList.remove('jib-sticker-drop-active');
+        const position = worldPointAt(event.clientX, event.clientY);
+        files.forEach(file => uploadFile(file, position));
+      }
+    });
+    viewport.addEventListener('paste', event => {
+      if (!editable) return;
+      const files = Array.from(event.clipboardData?.files || []);
+      if (files.length) {
+        event.preventDefault();
+        files.forEach(file => { if (file.type.startsWith('image/')) uploadFile(file); });
+      }
     });
 
     viewport.addEventListener('pointerdown', event => {
