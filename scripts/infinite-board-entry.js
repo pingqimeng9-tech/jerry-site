@@ -14,7 +14,7 @@ import {
 } from './infinite-board-stickers.mjs';
 
 (() => {
-  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article']);
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group']);
   const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -154,9 +154,14 @@ import {
         if (!next.host && next.url) { try { next.host = new URL(next.url).hostname; } catch {} }
       }
       if (item.type === 'todo') next.tasks = Array.isArray(item.tasks) ? item.tasks : [];
+      if (item.type === 'note') next.html = typeof item.html === 'string' ? item.html : '';
       if (item.type === 'article') {
         next.title = typeof item.title === 'string' ? item.title : '';
         next.body = typeof item.body === 'string' ? item.body : '';
+        next.collapsed = item.collapsed === true;
+      }
+      if (item.type === 'group') {
+        next.title = typeof item.title === 'string' ? item.title : '分组';
         next.collapsed = item.collapsed === true;
       }
       if (item.type === 'gallery') {
@@ -250,9 +255,11 @@ import {
     world.className = 'jib-world';
     const connectorLayer = document.createElementNS(SVG_NS, 'svg');
     connectorLayer.classList.add('jib-connectors');
+    const groupsLayer = document.createElement('div');
+    groupsLayer.className = 'jib-groups';
     const cardsLayer = document.createElement('div');
     cardsLayer.className = 'jib-cards';
-    world.append(connectorLayer, cardsLayer);
+    world.append(connectorLayer, groupsLayer, cardsLayer);
     viewport.append(world);
     shell.append(viewport);
     host.append(shell);
@@ -265,6 +272,32 @@ import {
     status.className = 'jib-status';
     status.setAttribute('role', 'status');
     shell.append(toolbar, status);
+    const formatBar = document.createElement('div');
+    formatBar.className = 'jib-format-bar';
+    formatBar.hidden = true;
+    const addFormat = (label, command, title, value = null) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.title = title || label;
+      button.addEventListener('mousedown', event => {
+        event.preventDefault();
+        if (command === 'createLink') {
+          const url = window.prompt('链接地址');
+          if (url) document.execCommand(command, false, url);
+        } else {
+          document.execCommand(command, false, value);
+        }
+      });
+      formatBar.append(button);
+      return button;
+    };
+    addFormat('B', 'bold', '加粗');
+    addFormat('I', 'italic', '斜体');
+    addFormat('U', 'underline', '下划线');
+    addFormat('•', 'insertUnorderedList', '项目符号');
+    addFormat('🔗', 'createLink', '插入链接');
+    shell.append(formatBar);
     const fullscreenButton = control('全屏', '全屏展示无限画布', async () => {
       try {
         if (document.fullscreenElement === shell) await document.exitFullscreen();
@@ -607,6 +640,7 @@ import {
       element.style.minHeight = `${item.height}px`;
     };
     const syncCardHeight = item => {
+      if (item.type === 'group') return;
       const element = cardElements.get(item.id);
       if (!element) return;
       const height = Math.max(90, element.offsetHeight);
@@ -627,7 +661,7 @@ import {
       iframe.style.transform = `scale(${scale})`;
     };
     const cardLabel = type => ({
-      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章'
+      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组'
     })[type] || '卡片';
     const formatBytes = size => {
       if (!Number.isFinite(size) || size <= 0) return '';
@@ -725,15 +759,15 @@ import {
       if (item.type === 'note') {
         const text = document.createElement('div');
         text.className = 'jib-note-body';
-        text.textContent = item.text || '';
+        if (item.html) text.innerHTML = item.html; else text.textContent = item.text || '';
         text.dataset.placeholder = '写下一个想法…';
         if (editable) {
           text.contentEditable = 'true';
           text.setAttribute('role', 'textbox');
           text.setAttribute('aria-multiline', 'true');
-          text.addEventListener('focus', txBegin);
-          text.addEventListener('blur', txCommit);
-          text.addEventListener('input', () => { item.text = text.innerText; syncCardHeight(item); notifyChange(); });
+          text.addEventListener('focus', () => { txBegin(); if (formatBar) formatBar.hidden = false; });
+          text.addEventListener('blur', () => { txCommit(); window.setTimeout(() => { if (formatBar) formatBar.hidden = true; }, 160); });
+          text.addEventListener('input', () => { item.text = text.innerText; item.html = text.innerHTML.replace(/<script[\s\S]*?<\/script>/gi, ''); syncCardHeight(item); notifyChange(); });
         }
         card.append(text);
       } else if (item.type === 'todo') {
@@ -1067,6 +1101,38 @@ import {
           if (href.startsWith('/')) open.download = name;
           card.append(open);
         }
+      } else if (item.type === 'group') {
+        card.classList.add('jib-group');
+        const head = document.createElement('div');
+        head.className = 'jib-group-head';
+        const title = document.createElement('div');
+        title.className = 'jib-group-title';
+        title.textContent = item.title || '分组';
+        if (editable) {
+          title.contentEditable = 'true';
+          title.addEventListener('focus', txBegin);
+          title.addEventListener('blur', txCommit);
+          title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
+        }
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'jib-small-button';
+        toggle.textContent = item.collapsed ? '＋' : '－';
+        toggle.title = item.collapsed ? '展开分组' : '折叠分组';
+        toggle.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.collapsed = !item.collapsed;
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
+        head.append(title, toggle);
+        card.append(head);
+        if (item.collapsed) {
+          card.style.height = '44px';
+          card.style.minHeight = '44px';
+        }
       } else if (item.type === 'audio') {
         const src = safeUrl(item.url);
         const head = document.createElement('div');
@@ -1182,7 +1248,7 @@ import {
         card.append(lock);
       }
       card.style.zIndex = String(Math.round(item.z || 0));
-      cardsLayer.append(card);
+      if (item.type === 'group') groupsLayer.append(card); else cardsLayer.append(card);
       card.classList.toggle('is-selected', isSelected(item.id));
       return card;
     };
@@ -1296,6 +1362,7 @@ import {
     function renderAll() {
       cardElements.clear();
       cardsLayer.replaceChildren();
+      groupsLayer.replaceChildren();
       board.items.filter(item => !item.hidden).forEach(renderCard);
       board.items.filter(item => !item.hidden).forEach(syncCardHeight);
       renderConnections();
@@ -1367,7 +1434,7 @@ import {
       const sizes = {
         note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
         gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110],
-        audio: [280, 110], article: [320, 230]
+        audio: [280, 110], article: [320, 230], group: [360, 260]
       };
       const [width, height] = sizes[type] || [220, 145];
       const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
@@ -1383,6 +1450,7 @@ import {
       if (type === 'link') { item.previewMode ??= 'info'; item.previewStatus ??= 'idle'; }
       if (type === 'audio') item.title ??= '';
       if (type === 'article') { item.title ??= '文章'; item.body ??= ''; item.collapsed ??= false; }
+      if (type === 'group') { item.title ??= '分组'; item.collapsed ??= false; item.color = '#eef2f6'; }
       txBegin();
       board.items.push(item);
       renderAll();
@@ -2174,6 +2242,7 @@ import {
       const addTodo = control('待办', '添加待办清单', () => addCard('todo'));
       const audioButton = control('音频', '添加音频播放器节点', () => addCard('audio'));
       const articleButton = control('文章', '添加可写作的文章节点', () => addCard('article'));
+      const groupButton = control('分组', '添加分组区域', () => addCard('group'));
       const uploadInput = document.createElement('input');
       uploadInput.type = 'file';
       uploadInput.multiple = true;
@@ -2242,7 +2311,7 @@ import {
         moreButton.setAttribute('aria-pressed', String(open));
       });
       toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
-      drawer.append(mediaButton, galleryButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
+      drawer.append(mediaButton, galleryButton, groupButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
@@ -2361,8 +2430,21 @@ import {
         }
         if (!event.target.closest('.jib-drag-handle')) return;
         txBegin();
-        const positions = getSelectedItems().map(sel => ({ id: sel.id, x: sel.x, y: sel.y }));
-        if (!positions.some(pos => pos.id === id)) positions.push({ id, x: item.x, y: item.y });
+        let positions;
+        if (item.type === 'group') {
+          positions = [{ id: item.id, x: item.x, y: item.y }];
+          board.items.forEach(other => {
+            if (other.id === item.id || other.type === 'group' || other.locked || other.hidden) return;
+            const cx = other.x + other.width / 2;
+            const cy = other.y + other.height / 2;
+            if (cx >= item.x && cx <= item.x + item.width && cy >= item.y && cy <= item.y + item.height) {
+              positions.push({ id: other.id, x: other.x, y: other.y });
+            }
+          });
+        } else {
+          positions = getSelectedItems().map(sel => ({ id: sel.id, x: sel.x, y: sel.y }));
+          if (!positions.some(pos => pos.id === id)) positions.push({ id, x: item.x, y: item.y });
+        }
         dragStart = { clientX: event.clientX, clientY: event.clientY, positions };
         positions.forEach(pos => cardElements.get(pos.id)?.classList.add('is-dragging'));
         pointerCapture(event);
