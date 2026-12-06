@@ -14,7 +14,7 @@ import {
 } from './infinite-board-stickers.mjs';
 
 (() => {
-  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group', 'chart', 'table']);
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group', 'chart', 'table', 'drawing', 'timeline']);
   const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
   const CHART_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#06b6d4', '#ec4899', '#84cc16'];
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
@@ -184,6 +184,24 @@ import {
         const cols = Math.max(1, ...next.rows.map(row => row.length));
         next.rows = next.rows.map(row => Array.from({ length: cols }, (_, i) => row[i] || { text: '', color: '' }));
       }
+      if (item.type === 'drawing') {
+        next.strokes = Array.isArray(item.strokes) ? item.strokes.map(s => ({
+          points: Array.isArray(s?.points) ? s.points.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [],
+          color: /^#[0-9a-f]{6}$/i.test(s?.color || '') ? s.color : '#111827',
+          width: Number.isFinite(s?.width) ? Math.min(24, Math.max(1, s.width)) : 3
+        })).filter(s => s.points.length >= 2) : [];
+        next.strokeColor = /^#[0-9a-f]{6}$/i.test(item.strokeColor || '') ? item.strokeColor : '#111827';
+        next.strokeWidth = Number.isFinite(item.strokeWidth) ? Math.min(24, Math.max(1, item.strokeWidth)) : 3;
+      }
+      if (item.type === 'timeline') {
+        next.title = typeof item.title === 'string' ? item.title : '';
+        next.events = Array.isArray(item.events) ? item.events.map(e => ({
+          title: String(e?.title || ''),
+          date: String(e?.date || ''),
+          description: String(e?.description || ''),
+          color: /^#[0-9a-f]{6}$/i.test(e?.color || '') ? e.color : ''
+        })).filter(e => e.title || e.date) : [];
+      }
       if (item.type === 'gallery') {
         next.images = Array.isArray(item.images) ? item.images.map(img => ({
           url: safeUrl(img?.url) || '',
@@ -342,6 +360,7 @@ import {
     let panStart = null;
     let dragStart = null;
     let resizeStart = null;
+    let drawStart = null;
     let pinchStart = null;
     let marqueeStart = null;
     let changeTimer = 0;
@@ -682,7 +701,7 @@ import {
       iframe.style.transform = `scale(${scale})`;
     };
     const cardLabel = type => ({
-      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组', chart: '图表', table: '表格'
+      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组', chart: '图表', table: '表格', drawing: '手绘', timeline: '时间轴'
     })[type] || '卡片';
     const formatBytes = size => {
       if (!Number.isFinite(size) || size <= 0) return '';
@@ -819,6 +838,9 @@ import {
       }
       return svg;
     };
+
+    const strokePathD = points => points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
+    const parseDateValue = value => { const t = new Date(value).getTime(); return Number.isFinite(t) ? t : NaN; };
 
     const renderCard = item => {
       const card = document.createElement('article');
@@ -1304,6 +1326,138 @@ import {
           table.append(tr);
         });
         card.append(table);
+      } else if (item.type === 'drawing') {
+        const bar = document.createElement('div');
+        bar.className = 'jib-draw-bar';
+        const toolButton = (labelText, tool, titleText) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = `jib-small-button${item.tool === tool ? ' is-active' : ''}`;
+          button.textContent = labelText;
+          button.title = titleText;
+          button.addEventListener('click', event => {
+            event.stopPropagation();
+            txBegin();
+            item.tool = item.tool === tool ? '' : tool;
+            renderAll();
+            notifyChange();
+            txCommit();
+          });
+          bar.append(button);
+        };
+        toolButton('画笔', 'pen', '开启画笔');
+        toolButton('橡皮', 'eraser', '开启橡皮');
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'jib-small-button';
+        undoBtn.textContent = '撤销';
+        undoBtn.title = '撤销上一笔';
+        undoBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.strokes.pop();
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
+        bar.append(undoBtn);
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'jib-small-button';
+        clearBtn.textContent = '清空';
+        clearBtn.title = '清空画布';
+        clearBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.strokes = [];
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
+        bar.append(clearBtn);
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.value = item.strokeColor || '#111827';
+        colorInput.title = '画笔颜色';
+        colorInput.addEventListener('input', () => { item.strokeColor = colorInput.value; });
+        bar.append(colorInput);
+        const widthInput = document.createElement('input');
+        widthInput.type = 'range';
+        widthInput.min = '1';
+        widthInput.max = '24';
+        widthInput.value = String(item.strokeWidth || 3);
+        widthInput.title = '画笔粗细';
+        widthInput.addEventListener('input', () => { item.strokeWidth = Number(widthInput.value); });
+        bar.append(widthInput);
+        card.append(bar);
+        const surface = document.createElementNS(SVG_NS, 'svg');
+        surface.classList.add('jib-draw-surface');
+        if (item.tool === 'pen' || item.tool === 'eraser') surface.classList.add('is-drawing');
+        surface.setAttribute('viewBox', '0 0 400 300');
+        surface.setAttribute('preserveAspectRatio', 'none');
+        (item.strokes || []).forEach(stroke => {
+          const path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('d', strokePathD(stroke.points));
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', stroke.color);
+          path.setAttribute('stroke-width', stroke.width);
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('stroke-linejoin', 'round');
+          surface.append(path);
+        });
+        card.append(surface);
+      } else if (item.type === 'timeline') {
+        const head = document.createElement('div');
+        head.className = 'jib-article-head';
+        const title = document.createElement('div');
+        title.className = 'jib-article-title';
+        title.textContent = item.title || '时间轴';
+        if (editable) {
+          title.contentEditable = 'true';
+          title.addEventListener('focus', txBegin);
+          title.addEventListener('blur', txCommit);
+          title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
+        }
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'jib-website-btn';
+        editBtn.textContent = '事件';
+        editBtn.title = '编辑时间轴事件';
+        editBtn.addEventListener('click', event => { event.stopPropagation(); showTimelineEditor(item); });
+        head.append(title, editBtn);
+        card.append(head);
+        const body = document.createElement('div');
+        body.className = 'jib-timeline';
+        const line = document.createElement('div');
+        line.className = 'jib-timeline-line';
+        const events = [...(item.events || [])].sort((a, b) => (parseDateValue(a.date) || 0) - (parseDateValue(b.date) || 0));
+        const times = events.map(e => parseDateValue(e.date));
+        const valid = times.filter(t => Number.isFinite(t));
+        const min = valid.length ? Math.min(...valid) : 0;
+        const max = valid.length ? Math.max(...valid) : 0;
+        const span = (max - min) || 1;
+        events.forEach((ev, i) => {
+          const t = parseDateValue(ev.date);
+          let pos = 50;
+          if (valid.length > 1 && Number.isFinite(t)) pos = (t - min) / span * 100;
+          else if (events.length > 1) pos = i / (events.length - 1) * 100;
+          const node = document.createElement('div');
+          node.className = 'jib-timeline-event';
+          node.style.left = `${pos}%`;
+          const dot = document.createElement('span');
+          dot.className = 'jib-timeline-dot';
+          dot.style.backgroundColor = ev.color || '#3b82f6';
+          const label = document.createElement('span');
+          label.className = 'jib-timeline-label';
+          label.textContent = ev.title || '';
+          const date = document.createElement('span');
+          date.className = 'jib-timeline-date';
+          date.textContent = ev.date || '';
+          node.append(dot, label, date);
+          line.append(node);
+        });
+        body.append(line);
+        card.append(body);
       } else if (item.type === 'group') {
         card.classList.add('jib-group');
         const head = document.createElement('div');
@@ -1637,7 +1791,7 @@ import {
       const sizes = {
         note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
         gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110],
-        audio: [280, 110], article: [320, 230], group: [360, 260], chart: [340, 260], table: [340, 220]
+        audio: [280, 110], article: [320, 230], group: [360, 260], chart: [340, 260], table: [340, 220], drawing: [320, 260], timeline: [380, 190]
       };
       const [width, height] = sizes[type] || [220, 145];
       const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
@@ -1656,6 +1810,8 @@ import {
       if (type === 'group') { item.title ??= '分组'; item.collapsed ??= false; item.color = '#eef2f6'; }
       if (type === 'chart') { item.title ??= '图表'; item.chartType ??= 'bar'; item.data ??= [{ label: '甲', value: 30, color: '' }, { label: '乙', value: 50, color: '' }, { label: '丙', value: 20, color: '' }]; }
       if (type === 'table') { item.title ??= '表格'; item.rows ??= [[{ text: '', color: '' }, { text: '', color: '' }], [{ text: '', color: '' }, { text: '', color: '' }]]; }
+      if (type === 'drawing') { item.strokes ??= []; item.strokeColor ??= '#111827'; item.strokeWidth ??= 3; }
+      if (type === 'timeline') { item.title ??= '时间轴'; item.events ??= [{ title: '开始', date: '2026-01-01', color: '', description: '' }, { title: '里程碑', date: '2026-06-01', color: '', description: '' }]; }
       txBegin();
       board.items.push(item);
       renderAll();
@@ -2169,6 +2325,63 @@ import {
       });
     }
 
+    function showTimelineEditor(item) {
+      openDialog('时间轴事件', overlay => {
+        const form = document.createElement('form');
+        form.className = 'jib-dialog-form';
+        const titleLabel = document.createElement('label');
+        const titleCap = document.createElement('span');
+        titleCap.textContent = '标题';
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.value = item.title || '';
+        titleLabel.append(titleCap, titleInput);
+        form.append(titleLabel);
+        const wrap = document.createElement('div');
+        wrap.className = 'jib-chart-rows';
+        const renderRows = () => {
+          wrap.replaceChildren();
+          (item.events || []).forEach((ev, index) => {
+            const line = document.createElement('div');
+            line.className = 'jib-chart-row';
+            const title = document.createElement('input');
+            title.type = 'text'; title.placeholder = '事件'; title.value = ev.title || '';
+            title.addEventListener('input', () => { ev.title = title.value; });
+            const date = document.createElement('input');
+            date.type = 'date'; date.value = ev.date || '';
+            date.addEventListener('input', () => { ev.date = date.value; });
+            const color = document.createElement('input');
+            color.type = 'color'; color.value = ev.color || '#3b82f6';
+            color.addEventListener('input', () => { ev.color = color.value; });
+            const remove = document.createElement('button');
+            remove.type = 'button'; remove.className = 'jib-small-button'; remove.textContent = '×';
+            remove.addEventListener('click', () => { item.events.splice(index, 1); renderRows(); });
+            line.append(title, date, color, remove);
+            wrap.append(line);
+          });
+        };
+        renderRows();
+        form.append(wrap);
+        const add = document.createElement('button');
+        add.type = 'button'; add.className = 'jib-add-task'; add.textContent = '+ 添加事件';
+        add.addEventListener('click', () => { item.events.push({ title: '事件', date: '2026-01-01', color: '', description: '' }); renderRows(); });
+        form.append(add);
+        const submit = document.createElement('button');
+        submit.type = 'submit'; submit.className = 'jib-dialog-submit'; submit.textContent = '保存';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          txBegin();
+          item.title = titleInput.value.trim();
+          renderAll();
+          notifyChange();
+          txCommit();
+          overlay.remove();
+        });
+        return form;
+      });
+    }
+
     function showItemEditor() {
       const item = getItem(primaryId());
       if (!item) return;
@@ -2178,6 +2391,10 @@ import {
       }
       if (item.type === 'chart') {
         showChartEditor(item);
+        return;
+      }
+      if (item.type === 'timeline') {
+        showTimelineEditor(item);
         return;
       }
       openDialog('卡片属性', overlay => {
@@ -2535,6 +2752,8 @@ import {
       const groupButton = control('分组', '添加分组区域', () => addCard('group'));
       const chartButton = control('图表', '添加图表节点', () => addCard('chart'));
       const tableButton = control('表格', '添加表格节点', () => addCard('table'));
+      const drawingButton = control('手绘', '添加手绘节点', () => addCard('drawing'));
+      const timelineButton = control('时间轴', '添加时间轴节点', () => addCard('timeline'));
       const uploadInput = document.createElement('input');
       uploadInput.type = 'file';
       uploadInput.multiple = true;
@@ -2603,7 +2822,7 @@ import {
         moreButton.setAttribute('aria-pressed', String(open));
       });
       toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
-      drawer.append(mediaButton, galleryButton, groupButton, chartButton, tableButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
+      drawer.append(mediaButton, galleryButton, groupButton, chartButton, tableButton, timelineButton, drawingButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
@@ -2711,6 +2930,33 @@ import {
         if (event.shiftKey || event.ctrlKey || event.metaKey) toggleSelect(id);
         else if (!isSelected(id)) selectOnly(id);
         if (item.locked) { event.preventDefault(); return; }
+        if (item.type === 'drawing' && (item.tool === 'pen' || item.tool === 'eraser') && event.target.closest('.jib-draw-surface')) {
+          const surface = event.target.closest('.jib-draw-surface');
+          const rect = surface.getBoundingClientRect();
+          const point = [
+            (event.clientX - rect.left) / Math.max(1, rect.width) * 400,
+            (event.clientY - rect.top) / Math.max(1, rect.height) * 300
+          ];
+          txBegin();
+          const stroke = {
+            points: [point],
+            color: item.tool === 'eraser' ? (item.color || '#ffffff') : (item.strokeColor || '#111827'),
+            width: item.tool === 'eraser' ? Math.max(8, (item.strokeWidth || 3) * 3) : (item.strokeWidth || 3)
+          };
+          item.strokes.push(stroke);
+          const path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', stroke.color);
+          path.setAttribute('stroke-width', stroke.width);
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('stroke-linejoin', 'round');
+          path.setAttribute('d', strokePathD(stroke.points));
+          surface.append(path);
+          drawStart = { surface, stroke, path };
+          pointerCapture(event);
+          event.preventDefault();
+          return;
+        }
         if (event.target.closest('.jib-resize-handle')) {
           if (!isSelected(id)) selectOnly(id);
           resizeStart = { id, clientX: event.clientX, clientY: event.clientY, width: item.width, height: item.height };
@@ -2800,6 +3046,15 @@ import {
         }
         renderConnections();
         event.preventDefault();
+      } else if (drawStart) {
+        const rect = drawStart.surface.getBoundingClientRect();
+        const point = [
+          (event.clientX - rect.left) / Math.max(1, rect.width) * 400,
+          (event.clientY - rect.top) / Math.max(1, rect.height) * 300
+        ];
+        drawStart.stroke.points.push(point);
+        drawStart.path.setAttribute('d', strokePathD(drawStart.stroke.points));
+        event.preventDefault();
       } else if (marqueeStart) {
         updateMarquee(event.clientX, event.clientY);
         event.preventDefault();
@@ -2822,6 +3077,11 @@ import {
       if (resizeStart) {
         cardElements.get(resizeStart.id)?.classList.remove('is-resizing');
         resizeStart = null;
+        notifyChange();
+        txCommit();
+      }
+      if (drawStart) {
+        drawStart = null;
         notifyChange();
         txCommit();
       }
