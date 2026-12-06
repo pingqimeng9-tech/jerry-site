@@ -149,6 +149,7 @@ import {
         next.host = typeof item.host === 'string' ? item.host.slice(0, 253) : '';
         next.previewMode = ['info', 'embed', 'screenshot'].includes(item.previewMode) ? item.previewMode : 'info';
         next.previewStatus = ['idle', 'loading', 'ready', 'blocked', 'error'].includes(item.previewStatus) ? item.previewStatus : 'idle';
+        next.collapsed = item.collapsed === true;
         if (!next.host && next.url) { try { next.host = new URL(next.url).hostname; } catch {} }
       }
       if (item.type === 'todo') next.tasks = Array.isArray(item.tasks) ? item.tasks : [];
@@ -171,7 +172,17 @@ import {
       if (!connection || !ids.has(connection.from) || !ids.has(connection.to) || connection.from === connection.to) {
         throw new Error('画布包含无效连线');
       }
-      return { id: String(connection.id || uid()), from: connection.from, to: connection.to, label: String(connection.label || '') };
+      return {
+        id: String(connection.id || uid()),
+        from: connection.from,
+        to: connection.to,
+        label: String(connection.label || ''),
+        style: ['bezier', 'straight', 'polyline'].includes(connection.style) ? connection.style : 'bezier',
+        arrow: ['end', 'both', 'none'].includes(connection.arrow) ? connection.arrow : 'end',
+        color: /^#[0-9a-f]{6}$/i.test(connection.color || '') ? connection.color : '',
+        width: Number.isFinite(connection.width) ? Math.min(8, Math.max(1, connection.width)) : 2.5,
+        dash: connection.dash === true
+      };
     });
     const background = normalizeCanvasBackground(data.background);
     const grid = normalizeGrid(data.grid);
@@ -389,7 +400,7 @@ import {
       });
       const newConnections = board.connections
         .filter(connection => ids.has(connection.from) && ids.has(connection.to))
-        .map(connection => ({ id: uid(), from: ids.get(connection.from), to: ids.get(connection.to), label: connection.label }));
+        .map(connection => ({ id: uid(), from: ids.get(connection.from), to: ids.get(connection.to), label: connection.label, style: connection.style, arrow: connection.arrow, color: connection.color, width: connection.width, dash: connection.dash }));
       board.items.push(...copies);
       board.connections.push(...newConnections);
       selectMany(copies.map(copy => copy.id));
@@ -793,6 +804,7 @@ import {
       } else if (item.type === 'link') {
         const url = safeUrl(item.url);
         const host = item.host || (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+        const embedMode = item.previewMode === 'embed';
 
         const website = document.createElement('div');
         website.className = 'jib-website jib-website-live';
@@ -813,54 +825,113 @@ import {
         titleLabel.className = 'jib-website-title';
         titleLabel.textContent = item.title || '';
         if (!item.title) titleLabel.style.display = 'none';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'jib-website-btn';
+        copyBtn.textContent = '复制';
+        copyBtn.title = '复制链接';
+        copyBtn.addEventListener('click', event => { event.stopPropagation(); copyText(url); });
+        const modeBtn = document.createElement('button');
+        modeBtn.type = 'button';
+        modeBtn.className = 'jib-website-btn';
+        modeBtn.textContent = embedMode ? '信息' : '预览';
+        modeBtn.title = embedMode ? '切换为信息卡片' : '切换为内嵌预览';
+        modeBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.previewMode = embedMode ? 'info' : 'embed';
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
+        const collapseBtn = document.createElement('button');
+        collapseBtn.type = 'button';
+        collapseBtn.className = 'jib-website-btn';
+        collapseBtn.textContent = item.collapsed ? '展开' : '收起';
+        collapseBtn.title = '展开或收起预览';
+        collapseBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          txBegin();
+          item.collapsed = !item.collapsed;
+          renderAll();
+          notifyChange();
+          txCommit();
+        });
         const reloadBtn = document.createElement('button');
         reloadBtn.type = 'button';
         reloadBtn.className = 'jib-website-btn';
         reloadBtn.textContent = '刷新';
         reloadBtn.title = '重新加载预览';
+        if (!embedMode) reloadBtn.style.display = 'none';
         const openBtn = document.createElement('a');
         openBtn.className = 'jib-website-btn jib-website-open';
         openBtn.textContent = '打开网站';
         openBtn.title = '在新标签页打开网站';
         if (url) { openBtn.href = url; openBtn.target = '_blank'; openBtn.rel = 'noopener noreferrer'; }
         else openBtn.classList.add('is-disabled');
-        bar.append(fav, hostLabel, titleLabel, reloadBtn, openBtn);
+        bar.append(fav, hostLabel, titleLabel, copyBtn, modeBtn, reloadBtn, collapseBtn, openBtn);
         website.append(bar);
 
-        // 实时预览：iframe 以固定虚拟视口(1280×800)渲染，再等比缩放到卡片宽度，
-        // 让网页内容按卡片大小同比缩小，同时保留真实可交互性（点击/滚动都可用）。
-        const frame = document.createElement('div');
-        frame.className = 'jib-website-frame jib-website-live-frame';
-        frame.style.height = `${Math.max(160, item.height - 80)}px`;
-        const screen = document.createElement('div');
-        screen.className = 'jib-website-screen';
-        frame.append(screen);
-        if (url) {
-          const iframe = document.createElement('iframe');
-          iframe.className = 'jib-website-iframe';
-          iframe.src = url;
-          iframe.title = item.title || host || '网站预览';
-          iframe.referrerPolicy = 'no-referrer';
-          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-downloads allow-modals');
-          iframe.addEventListener('load', () => { item.previewStatus = 'ready'; });
-          iframe.addEventListener('error', () => { item.previewStatus = 'blocked'; });
-          screen.append(iframe);
-          fitWebsitePreview(screen);
-          requestAnimationFrame(() => fitWebsitePreview(screen));
-        } else {
-          const empty = document.createElement('div');
-          empty.className = 'jib-website-live-fallback';
-          empty.textContent = '尚未设置网址，点击「编辑」填写链接';
-          frame.append(empty);
-        }
-        reloadBtn.addEventListener('click', () => {
-          const current = frame.querySelector('iframe');
-          if (current && url) {
-            current.src = 'about:blank';
-            requestAnimationFrame(() => { current.src = url; });
+        if (!item.collapsed) {
+          if (embedMode) {
+            // 实时预览：iframe 以固定虚拟视口(1280×800)渲染，再等比缩放到卡片宽度。
+            const frame = document.createElement('div');
+            frame.className = 'jib-website-frame jib-website-live-frame';
+            frame.style.height = `${Math.max(160, item.height - 80)}px`;
+            const screen = document.createElement('div');
+            screen.className = 'jib-website-screen';
+            frame.append(screen);
+            if (url) {
+              const iframe = document.createElement('iframe');
+              iframe.className = 'jib-website-iframe';
+              iframe.src = url;
+              iframe.title = item.title || host || '网站预览';
+              iframe.referrerPolicy = 'no-referrer';
+              iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-downloads allow-modals');
+              iframe.addEventListener('load', () => { item.previewStatus = 'ready'; });
+              iframe.addEventListener('error', () => { item.previewStatus = 'blocked'; });
+              screen.append(iframe);
+              fitWebsitePreview(screen);
+              requestAnimationFrame(() => fitWebsitePreview(screen));
+            } else {
+              const empty = document.createElement('div');
+              empty.className = 'jib-website-live-fallback';
+              empty.textContent = '尚未设置网址，点击「编辑」填写链接';
+              frame.append(empty);
+            }
+            reloadBtn.addEventListener('click', () => {
+              const current = frame.querySelector('iframe');
+              if (current && url) {
+                current.src = 'about:blank';
+                requestAnimationFrame(() => { current.src = url; });
+              }
+            });
+            website.append(frame);
+          } else {
+            // 信息卡片：favicon + 标题 + 简介 + 封面（iframe 被禁或用户选择信息模式时降级）
+            const info = document.createElement('div');
+            info.className = 'jib-website-main';
+            if (item.previewImage) {
+              const cover = document.createElement('a');
+              cover.className = 'jib-website-cover';
+              if (url) { cover.href = url; cover.target = '_blank'; cover.rel = 'noopener noreferrer'; }
+              const image = document.createElement('img');
+              image.src = item.previewImage;
+              image.alt = item.title || '';
+              image.referrerPolicy = 'no-referrer';
+              cover.append(image);
+              info.append(cover);
+            }
+            const title = document.createElement('div');
+            title.className = 'jib-website-title';
+            title.textContent = item.title || host || '网页链接';
+            const desc = document.createElement('p');
+            desc.className = 'jib-website-desc';
+            desc.textContent = item.description || '暂无简介';
+            info.append(title, desc);
+            website.append(info);
           }
-        });
-        website.append(frame);
+        }
         card.append(website);
       } else if (item.type === 'image') {
         const src = safeUrl(item.url);
@@ -1111,10 +1182,31 @@ import {
           start.cy = start.y + direction * bend;
           end.cy = end.y - direction * bend;
         }
+        let d;
+        const style = connection.style || 'bezier';
+        if (style === 'straight') {
+          d = `M ${start.x - left} ${start.y - top} L ${end.x - left} ${end.y - top}`;
+        } else if (style === 'polyline') {
+          const midX = (start.x + end.x) / 2 - left;
+          d = `M ${start.x - left} ${start.y - top} L ${midX} ${start.y - top} L ${midX} ${end.y - top} L ${end.x - left} ${end.y - top}`;
+        } else {
+          d = `M ${start.x - left} ${start.y - top} C ${start.cx - left} ${start.cy - top}, ${end.cx - left} ${end.cy - top}, ${end.x - left} ${end.y - top}`;
+        }
         const path = document.createElementNS(SVG_NS, 'path');
         path.classList.add('jib-connection');
-        path.setAttribute('d', `M ${start.x - left} ${start.y - top} C ${start.cx - left} ${start.cy - top}, ${end.cx - left} ${end.cy - top}, ${end.x - left} ${end.y - top}`);
-        path.setAttribute('marker-end', `url(#${markerId})`);
+        path.dataset.id = connection.id;
+        path.setAttribute('d', d);
+        if (connection.color) path.style.stroke = connection.color;
+        path.style.strokeWidth = String(connection.width || 2.5);
+        if (connection.dash) path.setAttribute('stroke-dasharray', '8 6');
+        const arrow = connection.arrow || 'end';
+        if (arrow !== 'none') {
+          const marker = `url(#${markerId})`;
+          path.setAttribute('marker-end', marker);
+          if (arrow === 'both') path.setAttribute('marker-start', marker);
+        }
+        path.style.cursor = 'pointer';
+        path.addEventListener('click', () => { if (editable) showConnectionEditor(connection); });
         connectorLayer.append(path);
         if (connection.label) {
           const label = document.createElementNS(SVG_NS, 'text');
@@ -1496,6 +1588,126 @@ import {
             })
             .then(finish)
             .catch(() => finish(null));
+        });
+        return form;
+      });
+    }
+
+    function showConnectionEditor(connection) {
+      openDialog('连接线', overlay => {
+        const form = document.createElement('form');
+        form.className = 'jib-dialog-form';
+
+        const field = (labelText, build) => {
+          const label = document.createElement('label');
+          const caption = document.createElement('span');
+          caption.textContent = labelText;
+          label.append(caption, build());
+          form.append(label);
+        };
+
+        let labelInput;
+        field('标签文字', () => {
+          labelInput = document.createElement('input');
+          labelInput.type = 'text';
+          labelInput.value = connection.label || '';
+          return labelInput;
+        });
+
+        let styleSelect;
+        field('线型', () => {
+          styleSelect = document.createElement('select');
+          [['bezier', '曲线'], ['straight', '直线'], ['polyline', '折线']].forEach(([value, text]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = text;
+            option.selected = (connection.style || 'bezier') === value;
+            styleSelect.append(option);
+          });
+          return styleSelect;
+        });
+
+        let arrowSelect;
+        field('箭头', () => {
+          arrowSelect = document.createElement('select');
+          [['end', '单向箭头'], ['both', '双向箭头'], ['none', '无箭头']].forEach(([value, text]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = text;
+            option.selected = (connection.arrow || 'end') === value;
+            arrowSelect.append(option);
+          });
+          return arrowSelect;
+        });
+
+        let colorInput;
+        field('颜色', () => {
+          colorInput = document.createElement('input');
+          colorInput.type = 'color';
+          colorInput.value = connection.color || '#718096';
+          return colorInput;
+        });
+
+        let widthInput;
+        const widthField = document.createElement('label');
+        const widthCap = document.createElement('span');
+        widthCap.textContent = `线宽：${connection.width || 2.5}px`;
+        widthInput = document.createElement('input');
+        widthInput.type = 'range';
+        widthInput.min = '1';
+        widthInput.max = '8';
+        widthInput.step = '0.5';
+        widthInput.value = String(connection.width || 2.5);
+        widthInput.addEventListener('input', () => { widthCap.textContent = `线宽：${widthInput.value}px`; });
+        widthField.append(widthCap, widthInput);
+        form.append(widthField);
+
+        let dashInput;
+        field('虚线', () => {
+          const wrap = document.createElement('span');
+          wrap.style.display = 'inline-flex';
+          wrap.style.alignItems = 'center';
+          wrap.style.gap = '8px';
+          dashInput = document.createElement('input');
+          dashInput.type = 'checkbox';
+          dashInput.checked = connection.dash === true;
+          wrap.append(dashInput);
+          return wrap;
+        });
+
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'jib-dialog-submit';
+        submit.textContent = '保存';
+        form.append(submit);
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'jib-dialog-submit jib-dialog-danger';
+        remove.textContent = '删除连接线';
+        remove.addEventListener('click', () => {
+          txBegin();
+          board.connections = board.connections.filter(c => c.id !== connection.id);
+          renderConnections();
+          notifyChange();
+          txCommit();
+          overlay.remove();
+        });
+        form.append(remove);
+
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          txBegin();
+          connection.label = labelInput.value.trim();
+          connection.style = styleSelect.value;
+          connection.arrow = arrowSelect.value;
+          connection.color = colorInput.value;
+          connection.width = Number(widthInput.value);
+          connection.dash = dashInput.checked;
+          renderConnections();
+          notifyChange();
+          txCommit();
+          overlay.remove();
         });
         return form;
       });
@@ -1987,7 +2199,7 @@ import {
             setStatus('已选起点，请点选终点卡片');
           } else if (connectionStartId !== id) {
             txBegin();
-            board.connections.push({ id: uid(), from: connectionStartId, to: id, label: '' });
+            board.connections.push({ id: uid(), from: connectionStartId, to: id, label: '', style: 'bezier', arrow: 'end', color: '', width: 2.5, dash: false });
             connectionStartId = '';
             connectionMode = false;
             shell.classList.remove('jib-connect-mode');
@@ -2032,6 +2244,7 @@ import {
         event.preventDefault();
         return;
       }
+      if (editable && event.target.closest('.jib-connection')) return;
       if (event.target.closest('.jib-toolbar,.jib-dialog-backdrop')) return;
       if (editable && event.shiftKey && event.button === 0) {
         startMarquee(event.clientX, event.clientY, event.ctrlKey || event.metaKey);

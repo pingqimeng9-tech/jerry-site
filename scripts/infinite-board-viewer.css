@@ -265,6 +265,8 @@
 .jib-arrange-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .jib-arrange-action{min-height:40px;padding:8px 6px;border:1px solid #dbe3ee;border-radius:10px;background:#f8fafc;color:#334155;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
 .jib-arrange-action:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+.jib-dialog-danger{background:#fee2e2;border-color:#fecaca;color:#b91c1c}
+.jib-dialog-danger:hover{background:#fecaca;border-color:#fca5a5;color:#991b1b}
 @media(max-width:640px){.jib-arrange-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 

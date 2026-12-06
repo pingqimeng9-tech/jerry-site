@@ -1088,14 +1088,14 @@ function loadInfiniteBoardViewer(){
       const link=document.createElement('link');
       link.id='infinite-board-viewer-css';
       link.rel='stylesheet';
-      link.href='/assets/infinite-board-viewer.css?v=20261206b';
+      link.href='/assets/infinite-board-viewer.css?v=20261206c';
       link.onload=resolve;
       link.onerror=()=>reject(new Error('无限画布样式加载失败'));
       document.head.append(link);
     });
     const script=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src='/assets/infinite-board-viewer.js?v=20261206b';
+      script.src='/assets/infinite-board-viewer.js?v=20261206c';
       script.onload=()=>window.JerryInfiniteBoard?resolve():reject(new Error('无限画布组件未正确初始化'));
       script.onerror=()=>reject(new Error('无限画布组件加载失败'));
       document.head.append(script);
