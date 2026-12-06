@@ -678,9 +678,10 @@ import {
       element.style.top = `${item.y}px`;
       element.style.width = `${item.width}px`;
       element.style.minHeight = `${item.height}px`;
+      if (item.type === 'table') element.style.height = `${item.height}px`;
     };
     const syncCardHeight = item => {
-      if (item.type === 'group') return;
+      if (item.type === 'group' || item.type === 'table') return;
       const element = cardElements.get(item.id);
       if (!element) return;
       const height = Math.max(90, element.offsetHeight);
@@ -780,15 +781,26 @@ import {
     };
     const renderChart = item => {
       const svg = document.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 300 160');
+      svg.setAttribute('viewBox', '0 0 300 180');
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.classList.add('jib-chart-svg');
       const data = (item.data || []).filter(d => Number.isFinite(d.value));
       if (!data.length) return svg;
       const colorAt = (d, i) => d.color || CHART_COLORS[i % CHART_COLORS.length];
+      const addText = (x, y, text, opts = {}) => {
+        const t = document.createElementNS(SVG_NS, 'text');
+        t.setAttribute('x', x);
+        t.setAttribute('y', y);
+        t.setAttribute('text-anchor', opts.anchor || 'middle');
+        t.setAttribute('font-size', opts.size || 10);
+        t.setAttribute('fill', opts.fill || '#64748b');
+        t.textContent = text;
+        svg.append(t);
+        return t;
+      };
       if (item.chartType === 'pie') {
         const total = data.reduce((sum, d) => sum + Math.max(0, d.value), 0) || 1;
-        const cx = 150, cy = 80, r = 64;
+        const cx = 150, cy = 82, r = 60;
         let angle = -Math.PI / 2;
         data.forEach((d, i) => {
           const frac = Math.max(0, d.value) / total;
@@ -800,12 +812,15 @@ import {
           path.setAttribute('d', `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`);
           path.setAttribute('fill', colorAt(d, i));
           svg.append(path);
+          const mid = angle + frac * Math.PI;
+          const pct = Math.round(frac * 100);
+          if (pct >= 5) addText(cx + r * 0.66 * Math.cos(mid), cy + r * 0.66 * Math.sin(mid) + 3, `${d.label || '数据'} ${pct}%`, { fill: '#1f2937', size: 9 });
           angle = end;
         });
       } else if (item.chartType === 'line') {
         const max = Math.max(...data.map(d => d.value), 1);
         const step = 280 / Math.max(1, data.length - 1);
-        const pts = data.map((d, i) => [20 + i * step, 145 - (Math.max(0, d.value) / max) * 125]);
+        const pts = data.map((d, i) => [20 + i * step, 140 - (Math.max(0, d.value) / max) * 115]);
         let dAttr = '';
         pts.forEach((p, i) => { dAttr += (i === 0 ? 'M' : 'L') + ` ${p[0]} ${p[1]}`; });
         const line = document.createElementNS(SVG_NS, 'path');
@@ -820,20 +835,26 @@ import {
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', '4');
           c.setAttribute('fill', colorAt(data[i], i));
           svg.append(c);
+          addText(p[0], p[1] - 7, data[i].value, { fill: '#1f2937', size: 9 });
+          addText(p[0], 166, data[i].label || '数据', { size: 9 });
         });
       } else {
         const max = Math.max(...data.map(d => d.value), 1);
         const bw = 240 / data.length;
         data.forEach((d, i) => {
-          const h = (Math.max(0, d.value) / max) * 130;
+          const x = 30 + i * bw + 6;
+          const h = (Math.max(0, d.value) / max) * 125;
+          const y = 145 - h;
           const rect = document.createElementNS(SVG_NS, 'rect');
-          rect.setAttribute('x', 30 + i * bw + 6);
-          rect.setAttribute('y', 150 - h);
+          rect.setAttribute('x', x);
+          rect.setAttribute('y', y);
           rect.setAttribute('width', bw - 12);
           rect.setAttribute('height', h);
           rect.setAttribute('rx', '3');
           rect.setAttribute('fill', colorAt(d, i));
           svg.append(rect);
+          addText(x + (bw - 12) / 2, y - 5, d.value, { fill: '#1f2937', size: 9 });
+          addText(x + (bw - 12) / 2, 163, d.label || '数据', { size: 9 });
         });
       }
       return svg;
@@ -1217,13 +1238,7 @@ import {
           title.addEventListener('blur', txCommit);
           title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
         }
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'jib-website-btn';
-        editBtn.textContent = '数据';
-        editBtn.title = '编辑图表数据';
-        editBtn.addEventListener('click', event => { event.stopPropagation(); showChartEditor(item); });
-        head.append(title, editBtn);
+        head.append(title);
         card.append(head);
         card.append(renderChart(item));
         const legend = document.createElement('div');
@@ -1237,6 +1252,15 @@ import {
           legend.append(legendItem);
         });
         card.append(legend);
+        if (editable) {
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'jib-add-task';
+          editBtn.textContent = '✎ 编辑数据';
+          editBtn.title = '编辑图表数据';
+          editBtn.addEventListener('click', event => { event.stopPropagation(); showChartEditor(item); });
+          card.append(editBtn);
+        }
       } else if (item.type === 'table') {
         const head = document.createElement('div');
         head.className = 'jib-article-head';
@@ -1307,6 +1331,8 @@ import {
         });
         head.append(title, toolWrap);
         card.append(head);
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'jib-table-wrap';
         const table = document.createElement('table');
         table.className = 'jib-table';
         item.rows.forEach((row, r) => {
@@ -1325,7 +1351,8 @@ import {
           });
           table.append(tr);
         });
-        card.append(table);
+        tableWrap.append(table);
+        card.append(tableWrap);
       } else if (item.type === 'drawing') {
         const bar = document.createElement('div');
         bar.className = 'jib-draw-bar';
@@ -2248,12 +2275,14 @@ import {
       openDialog('图表数据', overlay => {
         const form = document.createElement('form');
         form.className = 'jib-dialog-form';
+        const refresh = () => renderAll();
         const titleLabel = document.createElement('label');
         const titleCap = document.createElement('span');
         titleCap.textContent = '标题';
         const titleInput = document.createElement('input');
         titleInput.type = 'text';
         titleInput.value = item.title || '';
+        titleInput.addEventListener('input', () => { item.title = titleInput.value; refresh(); });
         titleLabel.append(titleCap, titleInput);
         form.append(titleLabel);
         const typeLabel = document.createElement('label');
@@ -2265,38 +2294,50 @@ import {
           option.value = value; option.textContent = text; option.selected = item.chartType === value;
           typeSelect.append(option);
         });
+        typeSelect.addEventListener('change', () => { item.chartType = typeSelect.value; refresh(); });
         typeLabel.append(typeCap, typeSelect);
         form.append(typeLabel);
         const rowsWrap = document.createElement('div');
         rowsWrap.className = 'jib-chart-rows';
+        const updatePcts = () => {
+          const total = (item.data || []).reduce((sum, d) => sum + Math.max(0, Number(d.value) || 0), 0);
+          rowsWrap.querySelectorAll('.jib-chart-row').forEach((lineEl, i) => {
+            const row = item.data[i];
+            const pctEl = lineEl.querySelector('.jib-chart-pct');
+            if (row && pctEl) pctEl.textContent = total ? `${Math.round(Math.max(0, Number(row.value) || 0) / total * 100)}%` : '0%';
+          });
+        };
         const renderRows = () => {
           rowsWrap.replaceChildren();
           (item.data || []).forEach((row, index) => {
             const line = document.createElement('div');
-            line.className = 'jib-chart-row';
+            line.className = 'jib-chart-row jib-chart-row-chart';
             const labelInput = document.createElement('input');
             labelInput.type = 'text';
             labelInput.placeholder = '名称';
             labelInput.value = row.label || '';
-            labelInput.addEventListener('input', () => { row.label = labelInput.value; });
+            labelInput.addEventListener('input', () => { row.label = labelInput.value; refresh(); });
             const valueInput = document.createElement('input');
             valueInput.type = 'number';
-            valueInput.placeholder = '数值';
+            valueInput.placeholder = '数量';
             valueInput.value = row.value;
-            valueInput.addEventListener('input', () => { row.value = Number(valueInput.value) || 0; });
+            valueInput.addEventListener('input', () => { row.value = Number(valueInput.value) || 0; updatePcts(); refresh(); });
+            const pctLabel = document.createElement('span');
+            pctLabel.className = 'jib-chart-pct';
             const colorInput = document.createElement('input');
             colorInput.type = 'color';
             colorInput.value = row.color || CHART_COLORS[index % CHART_COLORS.length];
-            colorInput.addEventListener('input', () => { row.color = colorInput.value; });
+            colorInput.addEventListener('input', () => { row.color = colorInput.value; refresh(); });
             const removeBtn = document.createElement('button');
             removeBtn.type = 'button';
             removeBtn.className = 'jib-small-button';
             removeBtn.textContent = '×';
             removeBtn.title = '删除这组数据';
-            removeBtn.addEventListener('click', () => { item.data.splice(index, 1); renderRows(); });
-            line.append(labelInput, valueInput, colorInput, removeBtn);
+            removeBtn.addEventListener('click', () => { item.data.splice(index, 1); renderRows(); updatePcts(); refresh(); });
+            line.append(labelInput, valueInput, pctLabel, colorInput, removeBtn);
             rowsWrap.append(line);
           });
+          updatePcts();
         };
         renderRows();
         form.append(rowsWrap);
@@ -2304,12 +2345,12 @@ import {
         addRow.type = 'button';
         addRow.className = 'jib-add-task';
         addRow.textContent = '+ 添加数据';
-        addRow.addEventListener('click', () => { item.data.push({ label: '数据', value: 10, color: '' }); renderRows(); });
+        addRow.addEventListener('click', () => { item.data.push({ label: `物体${(item.data.length || 0) + 1}`, value: 10, color: '' }); renderRows(); updatePcts(); refresh(); });
         form.append(addRow);
         const submit = document.createElement('button');
         submit.type = 'submit';
         submit.className = 'jib-dialog-submit';
-        submit.textContent = '保存';
+        submit.textContent = '完成';
         form.append(submit);
         form.addEventListener('submit', event => {
           event.preventDefault();
