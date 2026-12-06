@@ -114,9 +114,6 @@ const docHTML=(it,i)=>`<div class="k"><span>${it.kind}</span><span>N°${pad(i+1)
 
 /* ════════════════ 模板注册表 ════════════════ */
 const TPL=window.__JERRY_TEMPLATES;
-const LIVE_GALLERY=!!window.__JERRY_LIVE_GALLERY;
-const TEMPLATE_VIDEOS={};
-const videoManifestReady=fetch('/data/template-videos.json').then(r=>r.ok?r.json():{}).then(m=>{Object.assign(TEMPLATE_VIDEOS,(m&&m.files)||{});if(!LIVE_GALLERY)document.querySelectorAll('.gc-fr').forEach(fr=>{if(fr.dataset.id){fr.innerHTML='';mountVideoCard(fr,fr.dataset.id)}})}).catch(()=>{});
 
 /* ════════════════ SHELL ════════════════ */
 const stage=$('#stage');
@@ -811,24 +808,8 @@ function openPen(t,p){
 /* 画廊：一排四个，每张卡是实时演示 */
 const ioG=new IntersectionObserver(es=>es.forEach(en=>{const f=en.target;if(en.isIntersecting&&!f._done){f._done=true;f.appendChild(mkFrame(f.dataset.id,true))}else if(!en.isIntersecting&&f._done){f._done=false;f.innerHTML=''}}),{rootMargin:'60px'});
 const roG=new ResizeObserver(es=>es.forEach(en=>en.target.style.setProperty('--s',en.contentRect.width/FRAME_W)));
-const videoIO=new IntersectionObserver(es=>es.forEach(en=>{const v=en.target;if(en.isIntersecting)v.play().catch(()=>{});else v.pause()}),{rootMargin:'140px'});
-function mountVideoCard(fr,id){
-  const v=TEMPLATE_VIDEOS[id];
-  if(!v||!v.video){
-    // 无视频 URL：兜底保留原代码演示动画（实时 iframe），禁止显示占位
-    ioG.observe(fr);roG.observe(fr);
-    return;
-  }
-  const vid=document.createElement('video');
-  vid.muted=true;vid.loop=true;vid.playsInline=true;vid.autoplay=true;vid.preload='metadata';
-  if(v.poster)vid.poster=v.poster;
-  const src=document.createElement('source');src.src=v.video;src.type='video/webm';vid.appendChild(src);
-  vid.addEventListener('error',()=>{if(v.poster&&!fr.querySelector('img')){const img=document.createElement('img');img.src=v.poster;img.alt='';vid.remove();fr.appendChild(img)}});
-  fr.appendChild(vid);videoIO.observe(vid);
-}
 function buildGal(){
-  const note=LIVE_GALLERY?'每张卡都在实时运行。':'每张卡是循环预览动画，点开即可运行真实交互与源码。';
-  gal.innerHTML=`<div class="gal-inner"><div class="gal-head" data-module="gallery-heading"><h1>Templates</h1><p>${TPL.length} 个模板，${note}前 12 个复刻自 carterogunsola.com/lab，其余为原创实现（灵感来自 Design Spells、Skillry 等）。</p></div>
+  gal.innerHTML=`<div class="gal-inner"><div class="gal-head" data-module="gallery-heading"><h1>Templates</h1><p>${TPL.length} 个模板，每张卡都在实时运行。点开可以玩、调参数，并复制提示词、HTML、TSX。前 12 个复刻自 carterogunsola.com/lab，其余为原创实现（灵感来自 Design Spells、Skillry 等）。</p></div>
   <label class="gal-search" data-module="gallery-search"><input id="gq" placeholder="What do you want to create?  搜名称 / 咒语 / 标签" autocomplete="off"><span>⌕</span></label>
   <div class="gal-filters" data-module="gallery-filters"><div class="gal-tagbar"><button class="gal-tgl" aria-expanded="false" aria-controls="gtw">标签 <i aria-hidden="true">▾</i></button><span class="gal-cur"></span></div><div class="gal-tagwrap" id="gtw"><div class="gal-tags"></div></div></div><div class="gal-grid" data-module="gallery-grid"></div></div>`;
   const grid=$('.gal-grid',gal),tg=$('.gal-tags',gal),tw=$('.gal-tagwrap',gal),tgl=$('.gal-tgl',gal),cur=$('.gal-cur',gal);
@@ -837,13 +818,11 @@ function buildGal(){
   tgl.onclick=()=>setOpen(!tw.classList.contains('open'));
   [null,...[...new Set(TPL.flatMap(t=>t.tags))].sort()].forEach(tag=>{const b=el('button','',tag||'All');b.dataset.tag=tag||'';b.setAttribute('aria-pressed',tag===tagF);b.onclick=()=>{tagF=tag;tg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',(x.dataset.tag||null)===tagF));paintCur();setOpen(false);applyFilter()};tg.appendChild(b)});
   TPL.forEach((t,i)=>{
-    const badge=LIVE_GALLERY?'<span class="gc-live">● LIVE</span>':'';
-    const c=el('article','gc',`<div class="gc-pv"><span class="gc-badge">${t.cat} · ${t.mat}</span>${badge}<div class="gc-fr" data-id="${t.id}"></div></div><div class="gc-meta"><h3>${esc(t.name)}</h3><div class="gc-tags">${t.tags.slice(0,2).map(x=>`<i>${esc(x)}</i>`).join('')}</div></div>`);
+    const c=el('article','gc',`<div class="gc-pv"><span class="gc-badge">${t.cat} · ${t.mat}</span><span class="gc-live">● LIVE</span><div class="gc-fr" data-id="${t.id}"></div></div><div class="gc-meta"><h3>${esc(t.name)}</h3><div class="gc-tags">${t.tags.slice(0,2).map(x=>`<i>${esc(x)}</i>`).join('')}</div></div>`);
     c.style.setProperty('--home-stagger',Math.min(i,18)*38+'ms');
     c.tabIndex=0;c._i=i;c.setAttribute('role','button');c.setAttribute('aria-label',t.name);
     c.onclick=()=>openModal(i);c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openModal(i)}};
-    grid.appendChild(c);const fr=$('.gc-fr',c);
-    if(LIVE_GALLERY){ioG.observe(fr);roG.observe(fr)}else{mountVideoCard(fr,t.id)}
+    grid.appendChild(c);const fr=$('.gc-fr',c);ioG.observe(fr);roG.observe(fr);
   });
   $('#gq').addEventListener('input',e=>{qF=e.target.value;applyFilter()});
 }
