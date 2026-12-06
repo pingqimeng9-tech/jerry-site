@@ -43,6 +43,13 @@ import {
       return '';
     }
   };
+  const GRID_STYLES = ['dots', 'grid', 'none'];
+  const normalizeGrid = value => {
+    const grid = value && typeof value === 'object' ? value : {};
+    const style = GRID_STYLES.includes(grid.style) ? grid.style : 'dots';
+    const size = Number.isFinite(grid.size) ? Math.min(72, Math.max(12, grid.size)) : 24;
+    return { style, size };
+  };
   const clone = value => JSON.parse(JSON.stringify(value));
 
   function careerTemplate(title = '我的事业走向') {
@@ -126,7 +133,10 @@ import {
         ...item,
         width: Math.min(1200, Math.max(150, item.width)),
         height: Math.min(1200, Math.max(90, item.height)),
-        color
+        color,
+        z: Number.isFinite(item.z) ? item.z : 0,
+        locked: item.locked === true,
+        hidden: item.hidden === true
       };
       if (item.type === 'image' || item.type === 'video' || item.type === 'link' || item.type === 'file') {
         next.url = item.url ? safeUrl(item.url) : '';
@@ -164,7 +174,8 @@ import {
       return { id: String(connection.id || uid()), from: connection.from, to: connection.to, label: String(connection.label || '') };
     });
     const background = normalizeCanvasBackground(data.background);
-    return { version: 1, background, items, connections };
+    const grid = normalizeGrid(data.grid);
+    return { version: 1, background, grid, items, connections };
   }
 
   function renderData(data, host, options = {}) {
@@ -180,6 +191,7 @@ import {
       throw error;
     }
     const originalBoard = clone(board);
+    board.items.forEach((item, index) => { if (!Number.isFinite(item.z)) item.z = index; });
     let templatePreviewActive = false;
 
     const editable = options.editable === true;
@@ -196,10 +208,27 @@ import {
       const colors = getCardTextColors(canvasBackground);
       viewport.style.setProperty('--jib-canvas-color', canvasBackground);
       viewport.style.setProperty('--jib-grid-dot', `${colors.muted}66`);
+      viewport.style.setProperty('--jib-grid-line', `${colors.muted}44`);
       viewport.style.setProperty('--jib-connection-color', colors.muted);
       viewport.style.setProperty('--jib-connection-selected', colors.link);
     };
+    const applyGrid = grid => {
+      board.grid = normalizeGrid(grid);
+      const { style, size } = board.grid;
+      viewport.style.setProperty('--jib-grid-size', `${size}px`);
+      if (style === 'dots') {
+        viewport.style.backgroundImage = 'radial-gradient(var(--jib-grid-dot) 1px, transparent 1.2px)';
+        viewport.style.backgroundSize = `${size}px ${size}px`;
+      } else if (style === 'grid') {
+        viewport.style.backgroundImage = 'linear-gradient(var(--jib-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--jib-grid-line) 1px, transparent 1px)';
+        viewport.style.backgroundSize = `${size}px ${size}px`;
+      } else {
+        viewport.style.backgroundImage = 'none';
+        viewport.style.backgroundSize = 'auto';
+      }
+    };
     applyCanvasBackground(canvasBackground);
+    applyGrid(board.grid);
     const world = document.createElement('div');
     world.className = 'jib-world';
     const connectorLayer = document.createElementNS(SVG_NS, 'svg');
@@ -237,15 +266,20 @@ import {
     let panX = 0;
     let panY = 0;
     let hasFitted = false;
-    let selectedId = '';
+    let selectedIds = new Set();
     let connectionMode = false;
     let connectionStartId = '';
     let panStart = null;
     let dragStart = null;
     let resizeStart = null;
     let pinchStart = null;
+    let marqueeStart = null;
     let changeTimer = 0;
     let disposed = false;
+    const clipboard = [];
+    let undoStack = [];
+    let redoStack = [];
+    let txSnapshot = null;
     const WEBSITE_VIEW_W = 1280;
     const WEBSITE_VIEW_H = 800;
     const markerId = `jib-arrow-${++boardSequence}`;
@@ -256,6 +290,269 @@ import {
     const getRect = () => viewport.getBoundingClientRect();
     const getItem = id => board.items.find(item => item.id === id);
     const setStatus = message => { status.textContent = message; };
+    const primaryId = () => selectedIds.values().next().value || '';
+    const isSelected = id => selectedIds.has(id);
+    const updateToolbarState = () => {
+      const has = selectedIds.size > 0;
+      toolbar.querySelectorAll('[data-action="edit"],[data-action="delete"],[data-action="color"],[data-action="copy"],[data-action="duplicate"],[data-action="layers"]').forEach(button => { button.disabled = !has; });
+      const undoButton = toolbar.querySelector('[data-action="undo"]');
+      const redoButton = toolbar.querySelector('[data-action="redo"]');
+      if (undoButton) undoButton.disabled = undoStack.length === 0;
+      if (redoButton) redoButton.disabled = redoStack.length === 0;
+    };
+    const refreshSelectionUI = () => {
+      cardElements.forEach((element, id) => element.classList.toggle('is-selected', isSelected(id)));
+      updateToolbarState();
+    };
+    const selectOnly = id => { selectedIds = new Set(id ? [id] : []); refreshSelectionUI(); };
+    const selectMany = ids => { selectedIds = new Set(ids); refreshSelectionUI(); };
+    const toggleSelect = id => {
+      const next = new Set(selectedIds);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      selectedIds = next;
+      refreshSelectionUI();
+    };
+    const snapshot = () => clone(board);
+    const txBegin = () => { if (!txSnapshot) txSnapshot = snapshot(); };
+    const txCommit = () => {
+      if (!txSnapshot) return;
+      if (JSON.stringify(txSnapshot) !== JSON.stringify(snapshot())) {
+        undoStack.push(txSnapshot);
+        if (undoStack.length > 60) undoStack.shift();
+        redoStack = [];
+      }
+      txSnapshot = null;
+      updateToolbarState();
+    };
+    const txAbort = () => { txSnapshot = null; };
+    const restoreBoard = snap => {
+      board = clone(snap);
+      board.items.forEach((item, index) => { if (!Number.isFinite(item.z)) item.z = index; });
+      selectedIds = new Set();
+      canvasBackground = normalizeCanvasBackground(board.background);
+      board.grid = normalizeGrid(board.grid);
+      applyCanvasBackground(canvasBackground);
+      applyGrid(board.grid);
+      renderAll();
+      updateWorld();
+      notifyChange();
+    };
+    const undo = () => {
+      if (!undoStack.length) return;
+      redoStack.push(snapshot());
+      restoreBoard(undoStack.pop());
+    };
+    const redo = () => {
+      if (!redoStack.length) return;
+      undoStack.push(snapshot());
+      restoreBoard(redoStack.pop());
+    };
+
+    let marqueeMode = false;
+    const marquee = document.createElement('div');
+    marquee.className = 'jib-marquee';
+    marquee.hidden = true;
+    viewport.append(marquee);
+    const getSelectedItems = () => board.items.filter(item => isSelected(item.id));
+    const deleteSelection = () => {
+      if (!selectedIds.size) return;
+      txBegin();
+      const ids = new Set(selectedIds);
+      board.items = board.items.filter(item => !ids.has(item.id));
+      board.connections = board.connections.filter(connection => !ids.has(connection.from) && !ids.has(connection.to));
+      selectedIds = new Set();
+      renderAll();
+      refreshSelectionUI();
+      notifyChange();
+      txCommit();
+    };
+    const copySelection = () => {
+      clipboard.length = 0;
+      getSelectedItems().forEach(item => clipboard.push(clone(item)));
+      setStatus(`已复制 ${clipboard.length} 个节点，按 Ctrl+V 粘贴`);
+    };
+    const pasteClipboard = () => {
+      if (!clipboard.length) { setStatus('剪贴板为空'); return; }
+      txBegin();
+      const ids = new Map();
+      const copies = clipboard.map(source => {
+        const copy = clone(source);
+        copy.id = uid();
+        copy.x += 28;
+        copy.y += 28;
+        copy.z = (copy.z || 0) + 1;
+        ids.set(source.id, copy.id);
+        return copy;
+      });
+      const newConnections = board.connections
+        .filter(connection => ids.has(connection.from) && ids.has(connection.to))
+        .map(connection => ({ id: uid(), from: ids.get(connection.from), to: ids.get(connection.to), label: connection.label }));
+      board.items.push(...copies);
+      board.connections.push(...newConnections);
+      selectMany(copies.map(copy => copy.id));
+      renderAll();
+      notifyChange();
+      txCommit();
+    };
+    const duplicateSelection = () => {
+      if (!selectedIds.size) { setStatus('请先选中节点'); return; }
+      copySelection();
+      pasteClipboard();
+    };
+    const selectAll = () => {
+      selectMany(board.items.filter(item => !item.hidden).map(item => item.id));
+      setStatus(`已选 ${selectedIds.size} 个节点`);
+    };
+    const reorderSelection = mode => {
+      if (!selectedIds.size) return;
+      txBegin();
+      const selected = getSelectedItems();
+      if (mode === 'front') {
+        const maxZ = board.items.reduce((m, item) => Math.max(m, item.z || 0), 0);
+        selected.forEach((item, index) => { item.z = maxZ + 1 + index; });
+      } else if (mode === 'back') {
+        const minZ = board.items.reduce((m, item) => Math.min(m, item.z || 0), 0);
+        selected.forEach((item, index) => { item.z = minZ - 1 - index; });
+      } else if (mode === 'up') {
+        selected.forEach(item => { item.z = (item.z || 0) + 1; });
+      } else if (mode === 'down') {
+        selected.forEach(item => { item.z = (item.z || 0) - 1; });
+      }
+      renderAll();
+      notifyChange();
+      txCommit();
+    };
+    const toggleLockSelection = () => {
+      if (!selectedIds.size) return;
+      txBegin();
+      const anyUnlocked = getSelectedItems().some(item => !item.locked);
+      getSelectedItems().forEach(item => { item.locked = anyUnlocked; });
+      renderAll();
+      notifyChange();
+      txCommit();
+      setStatus(anyUnlocked ? '已锁定所选节点' : '已解锁所选节点');
+    };
+    const toggleHideSelection = () => {
+      if (!selectedIds.size) return;
+      txBegin();
+      const anyVisible = getSelectedItems().some(item => !item.hidden);
+      getSelectedItems().forEach(item => { item.hidden = anyVisible; });
+      selectedIds = new Set();
+      renderAll();
+      refreshSelectionUI();
+      notifyChange();
+      txCommit();
+      setStatus(anyVisible ? '已隐藏所选节点' : '已显示所选节点');
+    };
+    const alignSelection = axis => {
+      const items = getSelectedItems();
+      if (items.length < 2) { setStatus('至少选中两个节点才能对齐'); return; }
+      txBegin();
+      const minX = Math.min(...items.map(item => item.x));
+      const maxX = Math.max(...items.map(item => item.x + item.width));
+      const minY = Math.min(...items.map(item => item.y));
+      const maxY = Math.max(...items.map(item => item.y + item.height));
+      if (axis === 'left') items.forEach(item => { item.x = minX; });
+      else if (axis === 'centerX') items.forEach(item => { item.x = (minX + maxX) / 2 - item.width / 2; });
+      else if (axis === 'right') items.forEach(item => { item.x = maxX - item.width; });
+      else if (axis === 'top') items.forEach(item => { item.y = minY; });
+      else if (axis === 'middleY') items.forEach(item => { item.y = (minY + maxY) / 2 - item.height / 2; });
+      else if (axis === 'bottom') items.forEach(item => { item.y = maxY - item.height; });
+      items.forEach(updateCardPosition);
+      renderConnections();
+      notifyChange();
+      txCommit();
+    };
+    const distributeSelection = axis => {
+      const items = getSelectedItems();
+      if (items.length < 3) { setStatus('至少选中三个节点才能等距分布'); return; }
+      txBegin();
+      if (axis === 'horizontal') {
+        const sorted = [...items].sort((a, b) => a.x - b.x);
+        const total = sorted.reduce((sum, item) => sum + item.width, 0);
+        const span = sorted[sorted.length - 1].x + sorted[sorted.length - 1].width - sorted[0].x - total;
+        const gap = Math.max(0, span / (sorted.length - 1));
+        let cursor = sorted[0].x;
+        sorted.forEach(item => { item.x = cursor; cursor += item.width + gap; });
+      } else {
+        const sorted = [...items].sort((a, b) => a.y - b.y);
+        const total = sorted.reduce((sum, item) => sum + item.height, 0);
+        const span = sorted[sorted.length - 1].y + sorted[sorted.length - 1].height - sorted[0].y - total;
+        const gap = Math.max(0, span / (sorted.length - 1));
+        let cursor = sorted[0].y;
+        sorted.forEach(item => { item.y = cursor; cursor += item.height + gap; });
+      }
+      items.forEach(updateCardPosition);
+      renderConnections();
+      notifyChange();
+      txCommit();
+    };
+    const showArrangeMenu = () => {
+      openDialog('排列与图层', () => {
+        const content = document.createElement('div');
+        content.className = 'jib-arrange-grid';
+        const action = (label, run) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'jib-arrange-action';
+          button.textContent = label;
+          button.addEventListener('click', () => { run(); shell.querySelector('.jib-dialog-backdrop')?.remove(); });
+          return button;
+        };
+        content.append(
+          action('置于顶层', () => reorderSelection('front')),
+          action('上移一层', () => reorderSelection('up')),
+          action('下移一层', () => reorderSelection('down')),
+          action('置于底层', () => reorderSelection('back')),
+          action('锁定/解锁', toggleLockSelection),
+          action('隐藏/显示', toggleHideSelection),
+          action('左对齐', () => alignSelection('left')),
+          action('水平居中', () => alignSelection('centerX')),
+          action('右对齐', () => alignSelection('right')),
+          action('顶部对齐', () => alignSelection('top')),
+          action('垂直居中', () => alignSelection('middleY')),
+          action('底部对齐', () => alignSelection('bottom')),
+          action('水平等距', () => distributeSelection('horizontal')),
+          action('垂直等距', () => distributeSelection('vertical')),
+          action('复制', copySelection),
+          action('粘贴', pasteClipboard)
+        );
+        const hint = document.createElement('p');
+        hint.className = 'jib-background-hint';
+        hint.textContent = '快捷键：Ctrl+C 复制 · Ctrl+V 粘贴 · Ctrl+D 复制一份 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Ctrl+A 全选 · Delete 删除';
+        content.append(hint);
+        return content;
+      });
+    };
+    const startMarquee = (clientX, clientY, additive) => {
+      marqueeStart = { clientX, clientY, additive, baseIds: additive ? [...selectedIds] : [] };
+      marquee.hidden = false;
+      updateMarquee(clientX, clientY);
+    };
+    const updateMarquee = (clientX, clientY) => {
+      if (!marqueeStart) return;
+      const rect = getRect();
+      const sx = Math.min(marqueeStart.clientX, clientX) - rect.left;
+      const sy = Math.min(marqueeStart.clientY, clientY) - rect.top;
+      const ex = Math.max(marqueeStart.clientX, clientX) - rect.left;
+      const ey = Math.max(marqueeStart.clientY, clientY) - rect.top;
+      marquee.style.left = `${sx}px`;
+      marquee.style.top = `${sy}px`;
+      marquee.style.width = `${Math.max(0, ex - sx)}px`;
+      marquee.style.height = `${Math.max(0, ey - sy)}px`;
+      const p1 = worldPointAt(marqueeStart.clientX, marqueeStart.clientY);
+      const p2 = worldPointAt(clientX, clientY);
+      const minX = Math.min(p1.x, p2.x), maxX = Math.max(p1.x, p2.x);
+      const minY = Math.min(p1.y, p2.y), maxY = Math.max(p1.y, p2.y);
+      const hits = board.items
+        .filter(item => !item.hidden && item.x < maxX && item.x + item.width > minX && item.y < maxY && item.y + item.height > minY)
+        .map(item => item.id);
+      selectMany([...marqueeStart.baseIds, ...hits]);
+    };
+    const endMarquee = () => {
+      marqueeStart = null;
+      marquee.hidden = true;
+    };
     const applyCardColor = (card, color) => {
       if (!card) return;
       card.style.setProperty('--jib-card-color', color);
@@ -308,16 +605,6 @@ import {
       iframe.style.width = `${WEBSITE_VIEW_W}px`;
       iframe.style.height = `${WEBSITE_VIEW_H}px`;
       iframe.style.transform = `scale(${scale})`;
-    };
-    const selectCard = id => {
-      selectedId = id || '';
-      cardElements.forEach((element, cardId) => element.classList.toggle('is-selected', cardId === selectedId));
-      const removeButton = toolbar.querySelector('[data-action="delete"]');
-      const editButton = toolbar.querySelector('[data-action="edit"]');
-      const colorButton = toolbar.querySelector('[data-action="color"]');
-      if (removeButton) removeButton.disabled = !selectedId;
-      if (editButton) editButton.disabled = !selectedId;
-      if (colorButton) colorButton.disabled = !selectedId;
     };
     const cardLabel = type => ({
       note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用'
@@ -423,6 +710,8 @@ import {
           text.contentEditable = 'true';
           text.setAttribute('role', 'textbox');
           text.setAttribute('aria-multiline', 'true');
+          text.addEventListener('focus', txBegin);
+          text.addEventListener('blur', txCommit);
           text.addEventListener('input', () => { item.text = text.innerText; syncCardHeight(item); notifyChange(); });
         }
         card.append(text);
@@ -435,6 +724,8 @@ import {
         if (editable) {
           heading.contentEditable = 'true';
           heading.setAttribute('role', 'textbox');
+          heading.addEventListener('focus', txBegin);
+          heading.addEventListener('blur', txCommit);
           heading.addEventListener('input', () => { item.text = heading.innerText; syncCardHeight(item); notifyChange(); });
         }
         const meta = document.createElement('span');
@@ -463,16 +754,20 @@ import {
           check.checked = task.done === true;
           check.disabled = !editable;
           check.addEventListener('change', () => {
+            txBegin();
             task.done = check.checked;
             row.classList.toggle('is-done', task.done);
             updateProgress();
             notifyChange();
+            txCommit();
           });
           const text = document.createElement('input');
           text.type = 'text';
           text.value = String(task.text || '');
           text.placeholder = '待办内容';
           text.readOnly = !editable;
+          text.addEventListener('focus', txBegin);
+          text.addEventListener('blur', txCommit);
           text.addEventListener('input', () => { task.text = text.value; notifyChange(); });
           text.addEventListener('keydown', event => {
             if (event.key === 'Enter' && editable) {
@@ -734,8 +1029,15 @@ import {
         card.append(sticker);
       }
 
+      if (item.locked) {
+        const lock = document.createElement('span');
+        lock.className = 'jib-card-lock';
+        lock.textContent = '🔒';
+        card.append(lock);
+      }
+      card.style.zIndex = String(Math.round(item.z || 0));
       cardsLayer.append(card);
-      card.classList.toggle('is-selected', item.id === selectedId);
+      card.classList.toggle('is-selected', isSelected(item.id));
       return card;
     };
 
@@ -827,27 +1129,32 @@ import {
     function renderAll() {
       cardElements.clear();
       cardsLayer.replaceChildren();
-      board.items.forEach(renderCard);
-      board.items.forEach(syncCardHeight);
+      board.items.filter(item => !item.hidden).forEach(renderCard);
+      board.items.filter(item => !item.hidden).forEach(syncCardHeight);
       renderConnections();
-      selectCard(selectedId);
+      refreshSelectionUI();
     }
 
     function addTask(item, index, card) {
+      txBegin();
       item.tasks.splice(index, 0, { text: '', done: false });
       renderAll();
       const newCard = cardElements.get(item.id);
       const inputs = newCard?.querySelectorAll('.jib-todo-row input[type="text"]');
       inputs?.[index]?.focus();
       notifyChange();
+      txCommit();
     }
 
     function removeItem(id) {
+      txBegin();
       board.items = board.items.filter(item => item.id !== id);
       board.connections = board.connections.filter(connection => connection.from !== id && connection.to !== id);
-      if (selectedId === id) selectedId = '';
+      if (selectedIds.has(id)) selectedIds.delete(id);
       renderAll();
+      refreshSelectionUI();
       notifyChange();
+      txCommit();
     }
 
     function fitAll(readable = false) {
@@ -906,10 +1213,12 @@ import {
       if (type === 'sticker') { item.emoji ??= '✨'; item.text ??= '灵感来了'; }
       if (type === 'gallery') { item.images ??= []; item.text ??= '图库'; }
       if (type === 'link') { item.previewMode ??= 'info'; item.previewStatus ??= 'idle'; }
+      txBegin();
       board.items.push(item);
       renderAll();
-      selectCard(item.id);
+      selectOnly(item.id);
       notifyChange();
+      txCommit();
     }
 
     function openDialog(titleText, buildContent) {
@@ -956,8 +1265,9 @@ import {
             if (!editable) {
               board = normalizeData(next);
               templatePreviewActive = true;
-              selectedId = '';
+              selectedIds = new Set();
               applyCanvasBackground(board.background);
+              applyGrid(board.grid);
               renderAll();
               fitAll(true);
               const restoreButton = toolbar.querySelector('[data-action="restore"]');
@@ -979,11 +1289,14 @@ import {
               connection.from = ids.get(connection.from);
               connection.to = ids.get(connection.to);
             });
+            txBegin();
             board.items.push(...next.items);
             board.connections.push(...next.connections);
+            selectMany([...ids.values()]);
             renderAll();
             fitAll(true);
             notifyChange();
+            txCommit();
             overlay.remove();
           });
           grid.append(card);
@@ -1003,8 +1316,9 @@ import {
       if (editable || !templatePreviewActive) return;
       board = clone(originalBoard);
       templatePreviewActive = false;
-      selectedId = '';
+      selectedIds = new Set();
       applyCanvasBackground(board.background);
+      applyGrid(board.grid);
       renderAll();
       fitAll(true);
       const restoreButton = toolbar.querySelector('[data-action="restore"]');
@@ -1159,9 +1473,11 @@ import {
           };
           const finish = meta => {
             if (item) {
+              txBegin();
               Object.assign(item, applyMeta(meta));
               renderAll();
               notifyChange();
+              txCommit();
             } else {
               addCard('link', applyMeta(meta));
             }
@@ -1185,6 +1501,7 @@ import {
     function refreshLinkMeta(item) {
       if (!item?.url) return;
       setStatus('正在刷新网站信息…');
+      txBegin();
       fetch('/api/assist?do=linkmeta&url=' + encodeURIComponent(item.url))
         .then(async response => {
           const data = await response.json();
@@ -1198,16 +1515,18 @@ import {
           item.fetchedAt = data.fetchedAt || '';
           renderAll();
           notifyChange();
+          txCommit();
           setStatus('网站信息已刷新');
         })
         .catch(error => {
+          txAbort();
           setStatus(`刷新失败：${error.message}`);
           console.error('Infinite board link meta refresh failed:', error);
         });
     }
 
     function showItemEditor() {
-      const item = getItem(selectedId);
+      const item = getItem(primaryId());
       if (!item) return;
       if (item.type === 'link') {
         showLinkEditor(item);
@@ -1273,6 +1592,7 @@ import {
         form.append(submit);
         form.addEventListener('submit', event => {
           event.preventDefault();
+          txBegin();
           if (item.type === 'image') item.caption = text.value.trim();
           else if (item.type === 'video' || item.type === 'file') item.title = text.value.trim();
           else item.text = text.value.trim();
@@ -1283,6 +1603,7 @@ import {
           }
           renderAll();
           notifyChange();
+          txCommit();
           overlay.remove();
         });
         return form;
@@ -1290,7 +1611,7 @@ import {
     }
 
     function showColorPicker() {
-      const item = getItem(selectedId);
+      const item = getItem(primaryId());
       if (!item) return;
       openDialog('卡片颜色', () => {
         const content = document.createElement('div');
@@ -1309,9 +1630,11 @@ import {
           name.textContent = label;
           swatch.append(sample, name);
           swatch.addEventListener('click', () => {
+            txBegin();
             item.color = value;
             renderAll();
             notifyChange();
+            txCommit();
             shell.querySelector('.jib-dialog-backdrop')?.remove();
           });
           grid.append(swatch);
@@ -1331,6 +1654,51 @@ import {
         });
         customLabel.append(customText, customInput);
         content.append(grid, customLabel);
+        return content;
+      });
+    }
+
+    function showGridPicker() {
+      openDialog('网格样式', overlay => {
+        const content = document.createElement('div');
+        const styles = document.createElement('div');
+        styles.className = 'jib-grid-style';
+        [
+          { value: 'dots', label: '点阵' },
+          { value: 'grid', label: '方格' },
+          { value: 'none', label: '纯色' }
+        ].forEach(({ value, label }) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'jib-color-option';
+          button.setAttribute('aria-pressed', String(board.grid.style === value));
+          button.textContent = label;
+          button.addEventListener('click', () => {
+            board.grid = { ...board.grid, style: value };
+            applyGrid(board.grid);
+            renderConnections();
+            if (editable) notifyChange();
+            overlay.remove();
+          });
+          styles.append(button);
+        });
+        const sizeLabel = document.createElement('label');
+        sizeLabel.className = 'jib-grid-size';
+        const sizeText = document.createElement('span');
+        sizeText.textContent = `网格大小：${board.grid.size}px`;
+        const sizeInput = document.createElement('input');
+        sizeInput.type = 'range';
+        sizeInput.min = '12';
+        sizeInput.max = '72';
+        sizeInput.step = '4';
+        sizeInput.value = String(board.grid.size);
+        sizeInput.addEventListener('input', () => {
+          sizeText.textContent = `网格大小：${sizeInput.value}px`;
+          board.grid = { ...board.grid, size: Number(sizeInput.value) };
+          applyGrid(board.grid);
+        });
+        sizeLabel.append(sizeText, sizeInput);
+        content.append(styles, sizeLabel);
         return content;
       });
     }
@@ -1506,12 +1874,13 @@ import {
       const galleryButton = control('图库', '添加多图图库节点', () => addCard('gallery'));
       const linkButton = control('链接', '添加网站链接（自动读取网站信息）', () => showLinkEditor());
       const referenceButton = control('引用', '为选中的卡片创建引用节点', () => {
-        if (!selectedId) {
+        const targetId = primaryId();
+        if (!targetId) {
           setStatus('请先选中一张卡片，再创建引用');
           return;
         }
-        const source = getItem(selectedId);
-        addCard('reference', { targetId: selectedId, text: source?.text || source?.title || '' });
+        const source = getItem(targetId);
+        addCard('reference', { targetId, text: source?.text || source?.title || '' });
       });
       const stickerButton = control('贴纸', '打开贴纸素材库', showStickerLibrary);
       const connectButton = control('连线', '点击两张卡片连接它们', () => {
@@ -1522,11 +1891,22 @@ import {
         setStatus(connectionMode ? '连线模式：依次点击起点和终点卡片' : '连线模式已关闭');
       });
       connectButton.dataset.action = 'connect';
+      const undoButton = control('撤销', '撤销上一步（Ctrl+Z）', undo);
+      undoButton.dataset.action = 'undo';
+      const redoButton = control('重做', '重做（Ctrl+Y）', redo);
+      redoButton.dataset.action = 'redo';
+      const copyButton = control('复制', '复制所选节点（Ctrl+C）', copySelection);
+      copyButton.dataset.action = 'copy';
+      const duplicateButton = control('复制一份', '复制一份所选节点（Ctrl+D）', duplicateSelection);
+      duplicateButton.dataset.action = 'duplicate';
+      const layersButton = control('排列', '图层顺序、对齐与等距分布', showArrangeMenu);
+      layersButton.dataset.action = 'layers';
+      const gridButton = control('网格', '网格样式与大小', showGridPicker);
       const editButton = control('编辑', '编辑所选卡片属性', showItemEditor);
       editButton.dataset.action = 'edit';
       const colorButton = control('颜色', '更改所选卡片颜色', showColorPicker);
       colorButton.dataset.action = 'color';
-      const deleteButton = control('删除', '删除所选卡片', () => selectedId && removeItem(selectedId));
+      const deleteButton = control('删除', '删除所选卡片', deleteSelection);
       deleteButton.dataset.action = 'delete';
       const fitButton = control('适配', '适配全部画布内容', fitAll);
       const zoomOut = control('−', '缩小画布', () => zoomAt(scale / 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
@@ -1534,8 +1914,8 @@ import {
       zoomLevel.className = 'jib-zoom-level';
       zoomLevel.textContent = '100%';
       const zoomIn = control('+', '放大画布', () => zoomAt(scale * 1.15, getRect().left + getRect().width / 2, getRect().top + getRect().height / 2));
-      toolbar.append(addNote, addTodo, uploadButton, mediaButton, galleryButton, linkButton, referenceButton, stickerButton, connectButton, editButton, colorButton, deleteButton, templateButton, fitButton, backgroundButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
-      selectCard('');
+      toolbar.append(addNote, addTodo, uploadButton, mediaButton, galleryButton, linkButton, referenceButton, stickerButton, connectButton, undoButton, redoButton, copyButton, duplicateButton, layersButton, gridButton, editButton, colorButton, deleteButton, templateButton, fitButton, backgroundButton, fullscreenButton, zoomOut, zoomLevel, zoomIn, uploadInput);
+      selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
       restoreButton.dataset.action = 'restore';
@@ -1586,23 +1966,24 @@ import {
         if (connectionMode && editable) {
           if (!connectionStartId) {
             connectionStartId = id;
-            selectCard(id);
+            selectOnly(id);
             setStatus('已选起点，请点选终点卡片');
           } else if (connectionStartId !== id) {
+            txBegin();
             board.connections.push({ id: uid(), from: connectionStartId, to: id, label: '' });
             connectionStartId = '';
             connectionMode = false;
             shell.classList.remove('jib-connect-mode');
             toolbar.querySelector('[data-action="connect"]')?.setAttribute('aria-pressed', 'false');
-            selectCard(id);
+            selectOnly(id);
             renderConnections();
             notifyChange();
+            txCommit();
             setStatus('已创建关联线');
           }
           event.preventDefault();
           return;
         }
-        selectCard(id);
         if (!editable) {
           if (event.target.closest('a,video,button,input,iframe,img.jib-image,.jib-gallery-cell img,.jib-website-cover')) return;
           panStart = { clientX: event.clientX, clientY: event.clientY, x: panX, y: panY };
@@ -1610,26 +1991,37 @@ import {
           event.preventDefault();
           return;
         }
+        const item = getItem(id);
+        if (!item) return;
+        if (event.shiftKey || event.ctrlKey || event.metaKey) toggleSelect(id);
+        else if (!isSelected(id)) selectOnly(id);
+        if (item.locked) { event.preventDefault(); return; }
         if (event.target.closest('.jib-resize-handle')) {
-          const item = getItem(id);
-          if (item) {
-            resizeStart = { id, clientX: event.clientX, clientY: event.clientY, width: item.width, height: item.height };
-            card.classList.add('is-resizing');
-            pointerCapture(event);
-            event.preventDefault();
-          }
+          if (!isSelected(id)) selectOnly(id);
+          resizeStart = { id, clientX: event.clientX, clientY: event.clientY, width: item.width, height: item.height };
+          card.classList.add('is-resizing');
+          txBegin();
+          pointerCapture(event);
+          event.preventDefault();
           return;
         }
         if (!event.target.closest('.jib-drag-handle')) return;
-        const item = getItem(id);
-        if (!item) return;
-        dragStart = { id, clientX: event.clientX, clientY: event.clientY, x: item.x, y: item.y };
-        card.classList.add('is-dragging');
+        txBegin();
+        const positions = getSelectedItems().map(sel => ({ id: sel.id, x: sel.x, y: sel.y }));
+        if (!positions.some(pos => pos.id === id)) positions.push({ id, x: item.x, y: item.y });
+        dragStart = { clientX: event.clientX, clientY: event.clientY, positions };
+        positions.forEach(pos => cardElements.get(pos.id)?.classList.add('is-dragging'));
         pointerCapture(event);
         event.preventDefault();
         return;
       }
       if (event.target.closest('.jib-toolbar,.jib-dialog-backdrop')) return;
+      if (editable && event.shiftKey && event.button === 0) {
+        startMarquee(event.clientX, event.clientY, event.ctrlKey || event.metaKey);
+        pointerCapture(event);
+        event.preventDefault();
+        return;
+      }
       panStart = { clientX: event.clientX, clientY: event.clientY, x: panX, y: panY };
       pointerCapture(event);
       event.preventDefault();
@@ -1652,11 +2044,15 @@ import {
         if (zoomLevel) zoomLevel.textContent = `${Math.round(scale * 100)}%`;
         event.preventDefault();
       } else if (dragStart) {
-        const item = getItem(dragStart.id);
-        if (!item) return;
-        item.x = dragStart.x + (event.clientX - dragStart.clientX) / scale;
-        item.y = dragStart.y + (event.clientY - dragStart.clientY) / scale;
-        updateCardPosition(item);
+        const dx = (event.clientX - dragStart.clientX) / scale;
+        const dy = (event.clientY - dragStart.clientY) / scale;
+        dragStart.positions.forEach(pos => {
+          const item = getItem(pos.id);
+          if (!item || item.locked) return;
+          item.x = pos.x + dx;
+          item.y = pos.y + dy;
+          updateCardPosition(item);
+        });
         renderConnections();
         event.preventDefault();
       } else if (resizeStart) {
@@ -1675,6 +2071,9 @@ import {
         }
         renderConnections();
         event.preventDefault();
+      } else if (marqueeStart) {
+        updateMarquee(event.clientX, event.clientY);
+        event.preventDefault();
       } else if (panStart) {
         panX = panStart.x + event.clientX - panStart.clientX;
         panY = panStart.y + event.clientY - panStart.clientY;
@@ -1686,15 +2085,18 @@ import {
     const finishPointer = event => {
       pointerPositions.delete(event.pointerId);
       if (dragStart) {
-        cardElements.get(dragStart.id)?.classList.remove('is-dragging');
+        dragStart.positions.forEach(pos => cardElements.get(pos.id)?.classList.remove('is-dragging'));
         dragStart = null;
         notifyChange();
+        txCommit();
       }
       if (resizeStart) {
         cardElements.get(resizeStart.id)?.classList.remove('is-resizing');
         resizeStart = null;
         notifyChange();
+        txCommit();
       }
+      if (marqueeStart) endMarquee();
       if (pointerPositions.size < 2) pinchStart = null;
       if (pointerPositions.size === 0) panStart = null;
     };
@@ -1712,9 +2114,20 @@ import {
     }, { passive: false });
     viewport.addEventListener('keydown', event => {
       if (!editable || event.target.closest('[contenteditable="true"],input,textarea')) return;
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        removeItem(selectedId);
+        if (event.shiftKey) redo(); else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
+      if (modifier && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection(); return; }
+      if (modifier && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteClipboard(); return; }
+      if (modifier && event.key.toLowerCase() === 'd') { event.preventDefault(); duplicateSelection(); return; }
+      if (modifier && event.key.toLowerCase() === 'a') { event.preventDefault(); selectAll(); return; }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedIds.size) {
+        event.preventDefault();
+        deleteSelection();
       }
       if (event.key === 'Escape' && connectionMode) {
         connectionMode = false;
@@ -1738,7 +2151,7 @@ import {
     renderAll();
     updateWorld();
     requestAnimationFrame(() => { if (!disposed) fitAll(true); });
-    setStatus(editable ? '拖动画布浏览 · 拖动卡片标题移动 · 双指缩放' : '');
+    setStatus(editable ? '拖动画布浏览 · 按住 Shift 框选 · 拖动卡片标题移动 · Ctrl+Z 撤销' : '');
     return state;
   }
 
