@@ -14,7 +14,7 @@ import {
 } from './infinite-board-stickers.mjs';
 
 (() => {
-  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group', 'chart', 'table', 'drawing', 'timeline']);
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group', 'chart', 'table', 'drawing', 'timeline', 'flow']);
   const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
   const CHART_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#06b6d4', '#ec4899', '#84cc16'];
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
@@ -400,6 +400,9 @@ import {
           color: /^#[0-9a-f]{6}$/i.test(e?.color || '') ? e.color : ''
         })).filter(e => e.title || e.date) : [];
       }
+      if (item.type === 'flow') {
+        next.shape = ['start', 'end', 'step', 'decision', 'input', 'output'].includes(item.shape) ? item.shape : 'step';
+      }
       if (item.type === 'gallery') {
         next.images = Array.isArray(item.images) ? item.images.map(img => ({
           url: safeUrl(img?.url) || '',
@@ -433,7 +436,8 @@ import {
     });
     const background = normalizeCanvasBackground(data.background);
     const grid = normalizeGrid(data.grid);
-    return { version: 1, background, grid, items, connections };
+    const theme = data.theme === 'dark' ? 'dark' : 'light';
+    return { version: 1, background, grid, theme, items, connections };
   }
 
   function renderData(data, host, options = {}) {
@@ -460,15 +464,21 @@ import {
     viewport.setAttribute('role', 'application');
     viewport.setAttribute('aria-label', '无限画布，可拖动画布浏览，滚轮或双指缩放');
     let canvasBackground = board.background;
-    const applyCanvasBackground = color => {
-      canvasBackground = normalizeCanvasBackground(color);
-      board.background = canvasBackground;
-      const colors = getCardTextColors(canvasBackground);
-      viewport.style.setProperty('--jib-canvas-color', canvasBackground);
+    let theme = board.theme === 'dark' ? 'dark' : 'light';
+    const applyTheme = () => {
+      const bg = theme === 'dark' ? '#1e293b' : canvasBackground;
+      const colors = getCardTextColors(bg);
+      viewport.style.setProperty('--jib-canvas-color', bg);
       viewport.style.setProperty('--jib-grid-dot', `${colors.muted}66`);
       viewport.style.setProperty('--jib-grid-line', `${colors.muted}44`);
       viewport.style.setProperty('--jib-connection-color', colors.muted);
       viewport.style.setProperty('--jib-connection-selected', colors.link);
+      shell.classList.toggle('jib-theme-dark', theme === 'dark');
+    };
+    const applyCanvasBackground = color => {
+      canvasBackground = normalizeCanvasBackground(color);
+      board.background = canvasBackground;
+      applyTheme();
     };
     const applyGrid = grid => {
       board.grid = normalizeGrid(grid);
@@ -621,6 +631,7 @@ import {
       board.items.forEach((item, index) => { if (!Number.isFinite(item.z)) item.z = index; });
       selectedIds = new Set();
       canvasBackground = normalizeCanvasBackground(board.background);
+      theme = board.theme === 'dark' ? 'dark' : 'light';
       board.grid = normalizeGrid(board.grid);
       applyCanvasBackground(canvasBackground);
       applyGrid(board.grid);
@@ -900,7 +911,7 @@ import {
       iframe.style.transform = `scale(${scale})`;
     };
     const cardLabel = type => ({
-      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组', chart: '图表', table: '表格', drawing: '手绘', timeline: '时间轴'
+      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组', chart: '图表', table: '表格', drawing: '手绘', timeline: '时间轴', flow: '流程图'
     })[type] || '卡片';
     const formatBytes = size => {
       if (!Number.isFinite(size) || size <= 0) return '';
@@ -1683,6 +1694,24 @@ import {
         });
         body.append(line);
         card.append(body);
+      } else if (item.type === 'flow') {
+        card.classList.add('jib-flow');
+        const shape = document.createElement('div');
+        shape.className = `jib-flow-shape jib-flow-${item.shape || 'step'}`;
+        shape.style.backgroundColor = item.color || '#ffffff';
+        const text = document.createElement('div');
+        text.className = 'jib-flow-text';
+        text.textContent = item.text || '';
+        text.dataset.placeholder = '输入步骤…';
+        if (editable) {
+          text.contentEditable = 'true';
+          text.setAttribute('role', 'textbox');
+          text.addEventListener('focus', txBegin);
+          text.addEventListener('blur', txCommit);
+          text.addEventListener('input', () => { item.text = text.innerText; notifyChange(); });
+        }
+        shape.append(text);
+        card.append(shape);
       } else if (item.type === 'group') {
         card.classList.add('jib-group');
         const head = document.createElement('div');
@@ -2016,7 +2045,7 @@ import {
       const sizes = {
         note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
         gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110],
-        audio: [280, 110], article: [320, 230], group: [360, 260], chart: [340, 260], table: [340, 220], drawing: [320, 260], timeline: [380, 190]
+        audio: [280, 110], article: [320, 230], group: [360, 260], chart: [340, 260], table: [340, 220], drawing: [320, 260], timeline: [380, 190], flow: [210, 110]
       };
       const [width, height] = sizes[type] || [220, 145];
       const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
@@ -2037,6 +2066,7 @@ import {
       if (type === 'table') { item.title ??= '表格'; item.rows ??= [[{ text: '', color: '' }, { text: '', color: '' }], [{ text: '', color: '' }, { text: '', color: '' }]]; }
       if (type === 'drawing') { item.strokes ??= []; item.strokeColor ??= '#111827'; item.strokeWidth ??= 3; }
       if (type === 'timeline') { item.title ??= '时间轴'; item.events ??= [{ title: '开始', date: '2026-01-01', color: '', description: '' }, { title: '里程碑', date: '2026-06-01', color: '', description: '' }]; }
+      if (type === 'flow') { item.text ??= '步骤'; item.shape ??= 'step'; }
       txBegin();
       board.items.push(item);
       renderAll();
@@ -2666,6 +2696,20 @@ import {
           rotateLabel.append(rotateCap, cardRotateInput);
           form.append(rotateLabel);
         }
+        let flowShapeSelect = null;
+        if (item.type === 'flow') {
+          const shapeLabel = document.createElement('label');
+          const shapeCap = document.createElement('span');
+          shapeCap.textContent = '形状';
+          flowShapeSelect = document.createElement('select');
+          [['start', '开始（圆角）'], ['end', '结束（圆角）'], ['step', '步骤（矩形）'], ['decision', '判断（菱形）'], ['input', '输入（平行四边形）'], ['output', '输出（平行四边形）']].forEach(([value, text]) => {
+            const option = document.createElement('option');
+            option.value = value; option.textContent = text; option.selected = item.shape === value;
+            flowShapeSelect.append(option);
+          });
+          shapeLabel.append(shapeCap, flowShapeSelect);
+          form.append(shapeLabel);
+        }
         let emojiSelect = null;
         let scaleInput = null;
         let rotationInput = null;
@@ -2720,6 +2764,7 @@ import {
           else if (['video', 'file', 'audio', 'article', 'table'].includes(item.type)) item.title = text.value.trim();
           else item.text = text.value.trim();
           if (cardRotateInput) item.rotation = Number(cardRotateInput.value);
+          if (flowShapeSelect) item.shape = flowShapeSelect.value;
           if (item.type === 'sticker') {
             if (emojiSelect) item.emoji = emojiSelect.value;
             item.scale = Number(scaleInput.value);
@@ -2826,6 +2871,181 @@ import {
         return content;
       });
     }
+
+    const toggleTheme = () => {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      board.theme = theme;
+      applyTheme();
+      renderConnections();
+      if (editable) notifyChange();
+      setStatus(theme === 'dark' ? '已切换深色主题' : '已切换浅色主题');
+    };
+    const downloadBlob = (blob, filename) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const exportJSON = () => {
+      downloadBlob(new Blob([JSON.stringify(getData(), null, 2)], { type: 'application/json' }), '无限画布.json');
+      setStatus('已导出 JSON');
+    };
+    const importJSON = () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json,.json';
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        file.text().then(text => {
+          try {
+            const next = normalizeData(JSON.parse(text));
+            txBegin();
+            board = next;
+            selectedIds = new Set();
+            canvasBackground = normalizeCanvasBackground(board.background);
+            theme = board.theme === 'dark' ? 'dark' : 'light';
+            applyCanvasBackground(canvasBackground);
+            applyGrid(board.grid);
+            renderAll();
+            fitAll(true);
+            notifyChange();
+            txCommit();
+            setStatus('已导入画布');
+          } catch (error) {
+            setStatus(`导入失败：${error.message}`);
+          }
+        });
+      });
+      input.click();
+    };
+    const exportPNG = () => {
+      setStatus('正在导出 PNG…');
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      script.onload = () => {
+        window.html2canvas(viewport, {
+          backgroundColor: theme === 'dark' ? '#1e293b' : canvasBackground,
+          scale: Math.min(2, 2880 / Math.max(1, viewport.clientWidth))
+        }).then(canvas => {
+          canvas.toBlob(blob => {
+            if (!blob) { setStatus('PNG 导出失败'); return; }
+            downloadBlob(blob, '无限画布.png');
+            setStatus('已导出 PNG（当前视图）');
+          });
+        }).catch(() => setStatus('PNG 导出失败，请重试'));
+      };
+      script.onerror = () => setStatus('PNG 导出组件加载失败（需联网）');
+      document.head.append(script);
+    };
+    const crc32 = (() => {
+      let table = null;
+      const make = () => {
+        table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          table[i] = c >>> 0;
+        }
+      };
+      return bytes => {
+        if (!table) make();
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) crc = table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        return (crc ^ 0xffffffff) >>> 0;
+      };
+    })();
+    const makeZip = files => {
+      const encoder = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+      const push = bytes => { parts.push(bytes); offset += bytes.length; };
+      files.forEach(file => {
+        const nameBytes = encoder.encode(file.name);
+        const dataBytes = encoder.encode(file.content);
+        const crc = crc32(dataBytes);
+        const localOffset = offset;
+        const local = new Uint8Array(30 + nameBytes.length + dataBytes.length);
+        const view = new DataView(local.buffer);
+        view.setUint32(0, 0x04034b50, true);
+        view.setUint16(4, 20, true);
+        view.setUint16(8, 0, true);
+        view.setUint32(14, crc, true);
+        view.setUint32(18, dataBytes.length, true);
+        view.setUint32(22, dataBytes.length, true);
+        view.setUint16(26, nameBytes.length, true);
+        local.set(nameBytes, 30);
+        local.set(dataBytes, 30 + nameBytes.length);
+        push(local);
+        const cd = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cd.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, dataBytes.length, true);
+        cv.setUint32(24, dataBytes.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, localOffset, true);
+        cd.set(nameBytes, 46);
+        central.push(cd);
+      });
+      const centralStart = offset;
+      central.forEach(c => push(c));
+      const centralSize = offset - centralStart;
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, centralStart, true);
+      push(eocd);
+      const total = parts.reduce((s, p) => s + p.length, 0);
+      const out = new Uint8Array(total);
+      let pos = 0;
+      parts.forEach(p => { out.set(p, pos); pos += p.length; });
+      return out;
+    };
+    const topicTitle = item => {
+      const text = item.text || item.title || item.caption || '';
+      const first = String(text).split('\n')[0];
+      return first || cardLabel(item.type);
+    };
+    const exportXMind = () => {
+      const groups = board.items.filter(i => i.type === 'group');
+      const others = board.items.filter(i => i.type !== 'group');
+      const ids = new Map(board.items.map((i, index) => [i.id, `t${index}`]));
+      const buildTopic = item => ({ id: ids.get(item.id), class: 'topic', title: topicTitle(item) });
+      const root = { id: 'root', class: 'topic', title: '无限画布', children: { attached: [] } };
+      const grouped = new Set();
+      groups.forEach(group => {
+        const gTopic = { id: ids.get(group.id), class: 'topic', title: topicTitle(group), children: { attached: [] } };
+        others.forEach(item => {
+          const cx = item.x + item.width / 2;
+          const cy = item.y + item.height / 2;
+          if (cx >= group.x && cx <= group.x + group.width && cy >= group.y && cy <= group.y + group.height) {
+            gTopic.children.attached.push(buildTopic(item));
+            grouped.add(item.id);
+          }
+        });
+        root.children.attached.push(gTopic);
+      });
+      others.filter(item => !grouped.has(item.id)).forEach(item => root.children.attached.push(buildTopic(item)));
+      const content = [{ id: 'sheet1', class: 'sheet', title: '无限画布', rootTopic: root }];
+      const metadata = { creator: { name: 'Jerry Site', version: '1.0.0' } };
+      const manifest = { 'file-entries': { 'content.json': {}, 'metadata.json': {}, 'manifest.json': {} } };
+      const zip = makeZip([
+        { name: 'content.json', content: JSON.stringify(content) },
+        { name: 'metadata.json', content: JSON.stringify(metadata) },
+        { name: 'manifest.json', content: JSON.stringify(manifest) }
+      ]);
+      downloadBlob(new Blob([zip], { type: 'application/octet-stream' }), '无限画布.xmind');
+      setStatus('已导出 XMind');
+    };
 
     function showCanvasBackgroundPicker() {
       openDialog('画布背景', overlay => {
@@ -2993,6 +3213,12 @@ import {
       const tableButton = control('表格', '添加表格节点', () => addCard('table'));
       const drawingButton = control('手绘', '添加手绘节点', () => addCard('drawing'));
       const timelineButton = control('时间轴', '添加时间轴节点', () => addCard('timeline'));
+      const flowButton = control('流程图', '添加流程图节点', () => addCard('flow'));
+      const themeButton = control('主题', '切换深色/浅色主题', toggleTheme);
+      const exportJsonButton = control('导出JSON', '导出画布 JSON', exportJSON);
+      const importJsonButton = control('导入JSON', '导入画布 JSON', importJSON);
+      const exportPngButton = control('导出PNG', '导出当前视图为 PNG', exportPNG);
+      const exportXmindButton = control('导出XMind', '导出为 .xmind 思维导图', exportXMind);
       const uploadInput = document.createElement('input');
       uploadInput.type = 'file';
       uploadInput.multiple = true;
@@ -3061,7 +3287,7 @@ import {
         moreButton.setAttribute('aria-pressed', String(open));
       });
       toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
-      drawer.append(mediaButton, galleryButton, groupButton, chartButton, tableButton, timelineButton, drawingButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
+      drawer.append(mediaButton, galleryButton, groupButton, chartButton, tableButton, timelineButton, flowButton, drawingButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, themeButton, exportJsonButton, importJsonButton, exportPngButton, exportXmindButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);
