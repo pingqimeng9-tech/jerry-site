@@ -14,8 +14,9 @@ import {
 } from './infinite-board-stickers.mjs';
 
 (() => {
-  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group']);
+  const TYPES = new Set(['note', 'todo', 'image', 'link', 'video', 'file', 'sticker', 'gallery', 'reference', 'audio', 'article', 'group', 'chart', 'table']);
   const PALETTE = CARD_COLOR_PALETTE.map(({ value }) => value);
+  const CHART_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#06b6d4', '#ec4899', '#84cc16'];
   const EMOJIS = ['💡', '🎯', '✨', '🚀', '❤️', '🌱', '📌', '⭐'];
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const STICKER_DRAG_TYPE = 'application/x-jerry-sticker';
@@ -163,6 +164,25 @@ import {
       if (item.type === 'group') {
         next.title = typeof item.title === 'string' ? item.title : '分组';
         next.collapsed = item.collapsed === true;
+      }
+      if (item.type === 'chart') {
+        next.title = typeof item.title === 'string' ? item.title : '';
+        next.chartType = ['pie', 'bar', 'line'].includes(item.chartType) ? item.chartType : 'bar';
+        next.data = Array.isArray(item.data) ? item.data.map(d => ({
+          label: String(d?.label || ''),
+          value: Number.isFinite(d?.value) ? d.value : 0,
+          color: /^#[0-9a-f]{6}$/i.test(d?.color || '') ? d.color : ''
+        })) : [];
+      }
+      if (item.type === 'table') {
+        next.title = typeof item.title === 'string' ? item.title : '';
+        next.rows = Array.isArray(item.rows) ? item.rows.map(row => Array.isArray(row) ? row.map(cell => ({
+          text: String(cell?.text || ''),
+          color: /^#[0-9a-f]{6}$/i.test(cell?.color || '') ? cell.color : ''
+        })) : []) : [];
+        if (next.rows.length < 1) next.rows = [[{ text: '', color: '' }, { text: '', color: '' }]];
+        const cols = Math.max(1, ...next.rows.map(row => row.length));
+        next.rows = next.rows.map(row => Array.from({ length: cols }, (_, i) => row[i] || { text: '', color: '' }));
       }
       if (item.type === 'gallery') {
         next.images = Array.isArray(item.images) ? item.images.map(img => ({
@@ -331,6 +351,7 @@ import {
     let redoStack = [];
     let txSnapshot = null;
     let drawer = null;
+    let focusedCell = null;
     const WEBSITE_VIEW_W = 1280;
     const WEBSITE_VIEW_H = 800;
     const markerId = `jib-arrow-${++boardSequence}`;
@@ -661,7 +682,7 @@ import {
       iframe.style.transform = `scale(${scale})`;
     };
     const cardLabel = type => ({
-      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组'
+      note: '便签', todo: '待办', image: '图片', link: '网站', video: '视频', file: '文件', sticker: '贴纸', gallery: '图库', reference: '引用', audio: '音频', article: '文章', group: '分组', chart: '图表', table: '表格'
     })[type] || '卡片';
     const formatBytes = size => {
       if (!Number.isFinite(size) || size <= 0) return '';
@@ -738,6 +759,67 @@ import {
       header.append(tools);
       card.append(header);
     };
+    const renderChart = item => {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 300 160');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.classList.add('jib-chart-svg');
+      const data = (item.data || []).filter(d => Number.isFinite(d.value));
+      if (!data.length) return svg;
+      const colorAt = (d, i) => d.color || CHART_COLORS[i % CHART_COLORS.length];
+      if (item.chartType === 'pie') {
+        const total = data.reduce((sum, d) => sum + Math.max(0, d.value), 0) || 1;
+        const cx = 150, cy = 80, r = 64;
+        let angle = -Math.PI / 2;
+        data.forEach((d, i) => {
+          const frac = Math.max(0, d.value) / total;
+          const end = angle + frac * Math.PI * 2;
+          const large = frac > 0.5 ? 1 : 0;
+          const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+          const x2 = cx + r * Math.cos(end), y2 = cy + r * Math.sin(end);
+          const path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('d', `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`);
+          path.setAttribute('fill', colorAt(d, i));
+          svg.append(path);
+          angle = end;
+        });
+      } else if (item.chartType === 'line') {
+        const max = Math.max(...data.map(d => d.value), 1);
+        const step = 280 / Math.max(1, data.length - 1);
+        const pts = data.map((d, i) => [20 + i * step, 145 - (Math.max(0, d.value) / max) * 125]);
+        let dAttr = '';
+        pts.forEach((p, i) => { dAttr += (i === 0 ? 'M' : 'L') + ` ${p[0]} ${p[1]}`; });
+        const line = document.createElementNS(SVG_NS, 'path');
+        line.setAttribute('d', dAttr);
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', '#3b82f6');
+        line.setAttribute('stroke-width', '3');
+        line.setAttribute('stroke-linecap', 'round');
+        svg.append(line);
+        pts.forEach((p, i) => {
+          const c = document.createElementNS(SVG_NS, 'circle');
+          c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', '4');
+          c.setAttribute('fill', colorAt(data[i], i));
+          svg.append(c);
+        });
+      } else {
+        const max = Math.max(...data.map(d => d.value), 1);
+        const bw = 240 / data.length;
+        data.forEach((d, i) => {
+          const h = (Math.max(0, d.value) / max) * 130;
+          const rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('x', 30 + i * bw + 6);
+          rect.setAttribute('y', 150 - h);
+          rect.setAttribute('width', bw - 12);
+          rect.setAttribute('height', h);
+          rect.setAttribute('rx', '3');
+          rect.setAttribute('fill', colorAt(d, i));
+          svg.append(rect);
+        });
+      }
+      return svg;
+    };
+
     const renderCard = item => {
       const card = document.createElement('article');
       card.className = `jib-card jib-card-${item.type}`;
@@ -1101,6 +1183,127 @@ import {
           if (href.startsWith('/')) open.download = name;
           card.append(open);
         }
+      } else if (item.type === 'chart') {
+        const head = document.createElement('div');
+        head.className = 'jib-article-head';
+        const title = document.createElement('div');
+        title.className = 'jib-article-title';
+        title.textContent = item.title || '图表';
+        if (editable) {
+          title.contentEditable = 'true';
+          title.addEventListener('focus', txBegin);
+          title.addEventListener('blur', txCommit);
+          title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
+        }
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'jib-website-btn';
+        editBtn.textContent = '数据';
+        editBtn.title = '编辑图表数据';
+        editBtn.addEventListener('click', event => { event.stopPropagation(); showChartEditor(item); });
+        head.append(title, editBtn);
+        card.append(head);
+        card.append(renderChart(item));
+        const legend = document.createElement('div');
+        legend.className = 'jib-chart-legend';
+        (item.data || []).forEach((row, i) => {
+          const legendItem = document.createElement('span');
+          legendItem.className = 'jib-chart-legend-item';
+          const dot = document.createElement('i');
+          dot.style.backgroundColor = row.color || CHART_COLORS[i % CHART_COLORS.length];
+          legendItem.append(dot, document.createTextNode(`${row.label || '数据'} ${row.value}`));
+          legend.append(legendItem);
+        });
+        card.append(legend);
+      } else if (item.type === 'table') {
+        const head = document.createElement('div');
+        head.className = 'jib-article-head';
+        const title = document.createElement('div');
+        title.className = 'jib-article-title';
+        title.textContent = item.title || '表格';
+        if (editable) {
+          title.contentEditable = 'true';
+          title.addEventListener('focus', txBegin);
+          title.addEventListener('blur', txCommit);
+          title.addEventListener('input', () => { item.title = title.innerText; notifyChange(); });
+        }
+        const toolWrap = document.createElement('div');
+        toolWrap.className = 'jib-table-tools';
+        const tool = (labelText, titleText, action) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'jib-small-button';
+          button.textContent = labelText;
+          button.title = titleText;
+          button.addEventListener('click', event => { event.stopPropagation(); action(); });
+          toolWrap.append(button);
+        };
+        tool('＋行', '在下方插入一行', () => {
+          txBegin();
+          const cols = Math.max(1, ...item.rows.map(r => r.length));
+          const rowIndex = focusedCell ? Math.min(item.rows.length, focusedCell.row + 1) : item.rows.length;
+          item.rows.splice(rowIndex, 0, Array.from({ length: cols }, () => ({ text: '', color: '' })));
+          renderAll(); notifyChange(); txCommit();
+        });
+        tool('＋列', '在右侧插入一列', () => {
+          txBegin();
+          item.rows.forEach(row => row.splice(focusedCell ? focusedCell.col + 1 : row.length, 0, { text: '', color: '' }));
+          renderAll(); notifyChange(); txCommit();
+        });
+        tool('－行', '删除当前行', () => {
+          if (item.rows.length <= 1) return;
+          txBegin();
+          item.rows.splice(focusedCell ? focusedCell.row : item.rows.length - 1, 1);
+          renderAll(); notifyChange(); txCommit();
+        });
+        tool('－列', '删除当前列', () => {
+          const cols = Math.max(1, ...item.rows.map(r => r.length));
+          if (cols <= 1) return;
+          txBegin();
+          const colIndex = focusedCell ? focusedCell.col : cols - 1;
+          item.rows.forEach(row => row.splice(colIndex, 1));
+          renderAll(); notifyChange(); txCommit();
+        });
+        tool('填色', '给当前单元格填色', () => {
+          if (!focusedCell) { setStatus('请先点选一个单元格'); return; }
+          const cell = item.rows[focusedCell.row]?.[focusedCell.col];
+          if (!cell) return;
+          openDialog('单元格颜色', overlay => {
+            const content = document.createElement('div');
+            const input = document.createElement('input');
+            input.type = 'color';
+            input.value = cell.color || '#ffffff';
+            input.addEventListener('input', () => { cell.color = input.value; renderAll(); notifyChange(); });
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.className = 'jib-add-task';
+            clear.textContent = '清除颜色';
+            clear.addEventListener('click', () => { cell.color = ''; renderAll(); notifyChange(); overlay.remove(); });
+            content.append(input, clear);
+            return content;
+          });
+        });
+        head.append(title, toolWrap);
+        card.append(head);
+        const table = document.createElement('table');
+        table.className = 'jib-table';
+        item.rows.forEach((row, r) => {
+          const tr = document.createElement('tr');
+          row.forEach((cell, c) => {
+            const td = document.createElement('td');
+            if (cell.color) td.style.backgroundColor = cell.color;
+            td.textContent = cell.text || '';
+            if (editable) {
+              td.contentEditable = 'true';
+              td.addEventListener('focus', () => { focusedCell = { row: r, col: c }; txBegin(); });
+              td.addEventListener('blur', txCommit);
+              td.addEventListener('input', () => { cell.text = td.innerText; notifyChange(); });
+            }
+            tr.append(td);
+          });
+          table.append(tr);
+        });
+        card.append(table);
       } else if (item.type === 'group') {
         card.classList.add('jib-group');
         const head = document.createElement('div');
@@ -1434,7 +1637,7 @@ import {
       const sizes = {
         note: [220, 150], todo: [240, 185], link: [440, 360], image: [240, 190],
         gallery: [300, 220], file: [260, 140], video: [280, 200], sticker: [150, 140], reference: [220, 110],
-        audio: [280, 110], article: [320, 230], group: [360, 260]
+        audio: [280, 110], article: [320, 230], group: [360, 260], chart: [340, 260], table: [340, 220]
       };
       const [width, height] = sizes[type] || [220, 145];
       const center = position || worldPointAt(getRect().left + getRect().width / 2, getRect().top + getRect().height / 2);
@@ -1451,6 +1654,8 @@ import {
       if (type === 'audio') item.title ??= '';
       if (type === 'article') { item.title ??= '文章'; item.body ??= ''; item.collapsed ??= false; }
       if (type === 'group') { item.title ??= '分组'; item.collapsed ??= false; item.color = '#eef2f6'; }
+      if (type === 'chart') { item.title ??= '图表'; item.chartType ??= 'bar'; item.data ??= [{ label: '甲', value: 30, color: '' }, { label: '乙', value: 50, color: '' }, { label: '丙', value: 20, color: '' }]; }
+      if (type === 'table') { item.title ??= '表格'; item.rows ??= [[{ text: '', color: '' }, { text: '', color: '' }], [{ text: '', color: '' }, { text: '', color: '' }]]; }
       txBegin();
       board.items.push(item);
       renderAll();
@@ -1883,11 +2088,96 @@ import {
         });
     }
 
+    function showChartEditor(item) {
+      openDialog('图表数据', overlay => {
+        const form = document.createElement('form');
+        form.className = 'jib-dialog-form';
+        const titleLabel = document.createElement('label');
+        const titleCap = document.createElement('span');
+        titleCap.textContent = '标题';
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.value = item.title || '';
+        titleLabel.append(titleCap, titleInput);
+        form.append(titleLabel);
+        const typeLabel = document.createElement('label');
+        const typeCap = document.createElement('span');
+        typeCap.textContent = '类型';
+        const typeSelect = document.createElement('select');
+        [['bar', '柱状图'], ['pie', '饼图'], ['line', '折线图']].forEach(([value, text]) => {
+          const option = document.createElement('option');
+          option.value = value; option.textContent = text; option.selected = item.chartType === value;
+          typeSelect.append(option);
+        });
+        typeLabel.append(typeCap, typeSelect);
+        form.append(typeLabel);
+        const rowsWrap = document.createElement('div');
+        rowsWrap.className = 'jib-chart-rows';
+        const renderRows = () => {
+          rowsWrap.replaceChildren();
+          (item.data || []).forEach((row, index) => {
+            const line = document.createElement('div');
+            line.className = 'jib-chart-row';
+            const labelInput = document.createElement('input');
+            labelInput.type = 'text';
+            labelInput.placeholder = '名称';
+            labelInput.value = row.label || '';
+            labelInput.addEventListener('input', () => { row.label = labelInput.value; });
+            const valueInput = document.createElement('input');
+            valueInput.type = 'number';
+            valueInput.placeholder = '数值';
+            valueInput.value = row.value;
+            valueInput.addEventListener('input', () => { row.value = Number(valueInput.value) || 0; });
+            const colorInput = document.createElement('input');
+            colorInput.type = 'color';
+            colorInput.value = row.color || CHART_COLORS[index % CHART_COLORS.length];
+            colorInput.addEventListener('input', () => { row.color = colorInput.value; });
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'jib-small-button';
+            removeBtn.textContent = '×';
+            removeBtn.title = '删除这组数据';
+            removeBtn.addEventListener('click', () => { item.data.splice(index, 1); renderRows(); });
+            line.append(labelInput, valueInput, colorInput, removeBtn);
+            rowsWrap.append(line);
+          });
+        };
+        renderRows();
+        form.append(rowsWrap);
+        const addRow = document.createElement('button');
+        addRow.type = 'button';
+        addRow.className = 'jib-add-task';
+        addRow.textContent = '+ 添加数据';
+        addRow.addEventListener('click', () => { item.data.push({ label: '数据', value: 10, color: '' }); renderRows(); });
+        form.append(addRow);
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'jib-dialog-submit';
+        submit.textContent = '保存';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          txBegin();
+          item.title = titleInput.value.trim();
+          item.chartType = typeSelect.value;
+          renderAll();
+          notifyChange();
+          txCommit();
+          overlay.remove();
+        });
+        return form;
+      });
+    }
+
     function showItemEditor() {
       const item = getItem(primaryId());
       if (!item) return;
       if (item.type === 'link') {
         showLinkEditor(item);
+        return;
+      }
+      if (item.type === 'chart') {
+        showChartEditor(item);
         return;
       }
       openDialog('卡片属性', overlay => {
@@ -1897,7 +2187,7 @@ import {
         const caption = document.createElement('span');
         caption.textContent = item.type === 'sticker' ? '贴纸文字' : item.type === 'gallery' ? '图库标题' : item.type === 'reference' ? '引用备注' : '标题 / 说明';
         const text = document.createElement('textarea');
-        text.value = item.type === 'image' ? item.caption || '' : ['video', 'file', 'audio', 'article'].includes(item.type) ? item.title || '' : item.text || '';
+        text.value = item.type === 'image' ? item.caption || '' : ['video', 'file', 'audio', 'article', 'table'].includes(item.type) ? item.title || '' : item.text || '';
         text.placeholder = '写点内容…';
         label.append(caption, text);
         form.append(label);
@@ -1971,7 +2261,7 @@ import {
           event.preventDefault();
           txBegin();
           if (item.type === 'image') item.caption = text.value.trim();
-          else if (['video', 'file', 'audio', 'article'].includes(item.type)) item.title = text.value.trim();
+          else if (['video', 'file', 'audio', 'article', 'table'].includes(item.type)) item.title = text.value.trim();
           else item.text = text.value.trim();
           if (cardRotateInput) item.rotation = Number(cardRotateInput.value);
           if (item.type === 'sticker') {
@@ -2243,6 +2533,8 @@ import {
       const audioButton = control('音频', '添加音频播放器节点', () => addCard('audio'));
       const articleButton = control('文章', '添加可写作的文章节点', () => addCard('article'));
       const groupButton = control('分组', '添加分组区域', () => addCard('group'));
+      const chartButton = control('图表', '添加图表节点', () => addCard('chart'));
+      const tableButton = control('表格', '添加表格节点', () => addCard('table'));
       const uploadInput = document.createElement('input');
       uploadInput.type = 'file';
       uploadInput.multiple = true;
@@ -2311,7 +2603,7 @@ import {
         moreButton.setAttribute('aria-pressed', String(open));
       });
       toolbar.append(addNote, addTodo, uploadButton, linkButton, connectButton, undoButton, redoButton, editButton, deleteButton, fitButton, zoomOut, zoomLevel, zoomIn, moreButton);
-      drawer.append(mediaButton, galleryButton, groupButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
+      drawer.append(mediaButton, galleryButton, groupButton, chartButton, tableButton, articleButton, audioButton, referenceButton, stickerButton, copyButton, duplicateButton, layersButton, gridButton, colorButton, templateButton, backgroundButton, fullscreenButton);
       selectOnly('');
     } else {
       const restoreButton = control('原图', '恢复文章原始画布', restoreArticleCanvas);

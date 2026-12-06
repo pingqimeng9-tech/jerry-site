@@ -287,6 +287,17 @@
 .jib-format-bar[hidden]{display:none}
 .jib-format-bar button{min-width:34px;height:32px;border:1px solid #596579;border-radius:8px;background:#334155;color:#f8fafc;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .jib-format-bar button:hover{background:#7c3aed;border-color:#c4b5fd}
+.jib-chart-svg{display:block;width:100%;flex:1;min-height:160px}
+.jib-chart-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 12px 12px}
+.jib-chart-legend-item{display:inline-flex;align-items:center;gap:5px;color:#64748b;font-size:11px}
+.jib-chart-legend-item i{width:9px;height:9px;border-radius:2px}
+.jib-chart-rows{display:grid;gap:6px;margin:4px 0}
+.jib-chart-row{display:grid;grid-template-columns:1fr 90px 40px 32px;gap:6px;align-items:center}
+.jib-chart-row input[type=text],.jib-chart-row input[type=number]{min-width:0}
+.jib-table-tools{display:flex;gap:4px}
+.jib-table{width:100%;border-collapse:collapse;font-size:12px}
+.jib-table td{min-width:48px;min-height:30px;padding:6px 8px;border:1px solid #e2e8f0;background:#fff;color:#334155;vertical-align:top}
+.jib-table td:empty:before{content:'…';color:#cbd5e1}
 @media(max-width:640px){.jib-arrange-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 
