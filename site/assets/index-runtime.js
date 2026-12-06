@@ -115,13 +115,6 @@ const docHTML=(it,i)=>`<div class="k"><span>${it.kind}</span><span>N°${pad(i+1)
 /* ════════════════ 模板注册表 ════════════════ */
 const TPL=window.__JERRY_TEMPLATES;
 
-/* 视频预览清单：挂 GitHub Release，只在 buildGal 前加载一次 */
-const TEMPLATE_VIDEOS={};
-const videoManifestReady=fetch('/data/template-videos.json',{cache:'force-cache'})
-  .then(r=>r.ok?r.json():{})
-  .then(m=>{Object.assign(TEMPLATE_VIDEOS,(m&&m.files)||{})})
-  .catch(()=>{});
-
 /* ════════════════ SHELL ════════════════ */
 const stage=$('#stage');
 let tIdx=-1,cleanup=null,lastW=innerWidth,lastT=0,demoT=[];
@@ -815,15 +808,6 @@ function openPen(t,p){
 /* 画廊：一排四个，每张卡是实时演示 */
 const ioG=new IntersectionObserver(es=>es.forEach(en=>{const f=en.target;if(en.isIntersecting&&!f._done){f._done=true;f.appendChild(mkFrame(f.dataset.id,true))}else if(!en.isIntersecting&&f._done){f._done=false;f.innerHTML=''}}),{rootMargin:'60px'});
 const roG=new ResizeObserver(es=>es.forEach(en=>en.target.style.setProperty('--s',en.contentRect.width/FRAME_W)));
-function mountVideoCard(fr,id){
-  const v=TEMPLATE_VIDEOS[id];
-  const vid=document.createElement('video');
-  vid.muted=true;vid.loop=true;vid.playsInline=true;vid.autoplay=true;vid.preload='metadata';
-  if(v.poster)vid.poster=v.poster;
-  const src=document.createElement('source');src.src=v.video;src.type='video/webm';vid.appendChild(src);
-  vid.addEventListener('error',()=>{if(v.poster&&!fr.querySelector('img')){const img=document.createElement('img');img.src=v.poster;img.alt='';vid.remove();fr.appendChild(img)}});
-  fr.appendChild(vid);
-}
 function buildGal(){
   gal.innerHTML=`<div class="gal-inner"><div class="gal-head" data-module="gallery-heading"><h1>Templates</h1><p>${TPL.length} 个模板，每张卡都在实时运行。点开可以玩、调参数，并复制提示词、HTML、TSX。前 12 个复刻自 carterogunsola.com/lab，其余为原创实现（灵感来自 Design Spells、Skillry 等）。</p></div>
   <label class="gal-search" data-module="gallery-search"><input id="gq" placeholder="What do you want to create?  搜名称 / 咒语 / 标签" autocomplete="off"><span>⌕</span></label>
@@ -838,9 +822,7 @@ function buildGal(){
     c.style.setProperty('--home-stagger',Math.min(i,18)*38+'ms');
     c.tabIndex=0;c._i=i;c.setAttribute('role','button');c.setAttribute('aria-label',t.name);
     c.onclick=()=>openModal(i);c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openModal(i)}};
-    grid.appendChild(c);const fr=$('.gc-fr',c);
-    if(TEMPLATE_VIDEOS[t.id]&&TEMPLATE_VIDEOS[t.id].video){mountVideoCard(fr,t.id)}
-    else{ioG.observe(fr);roG.observe(fr)}
+    grid.appendChild(c);const fr=$('.gc-fr',c);ioG.observe(fr);roG.observe(fr);
   });
   $('#gq').addEventListener('input',e=>{qF=e.target.value;applyFilter()});
 }
@@ -978,10 +960,8 @@ if(EMBED){
   document.documentElement.classList.add('embed');
   showTemplate(Math.max(0,TPL.findIndex(t=>t.id===EMBED.id)),false);
 }else{
-  videoManifestReady.then(()=>{
-    shuffleTemplatesByAuthor();
-    buildGal();
-    const hv=TPL.findIndex(t=>t.id===location.hash.slice(1));
-    hv>=0?showTemplate(hv,false):enterGallery();
-  });
+  shuffleTemplatesByAuthor();
+  buildGal();
+  const hv=TPL.findIndex(t=>t.id===location.hash.slice(1));
+  hv>=0?showTemplate(hv,false):enterGallery();
 }
