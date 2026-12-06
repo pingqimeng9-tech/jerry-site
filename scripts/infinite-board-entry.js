@@ -69,6 +69,196 @@ import {
     return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections };
   }
 
+  const mk = (type, x, y, w, h, color, extra = {}) => ({ id: uid(), type, x, y, width: w, height: h, color, ...extra });
+  const mkNote = (x, y, text, color = '#fff4cc', w = 220, h = 140) => mk('note', x, y, w, h, color, { text });
+  const mkTodo = (x, y, text, tasks, color = '#ffffff', w = 250, h = 190) => mk('todo', x, y, w, h, color, { text, tasks });
+  const mkGroup = (x, y, title, w, h, color = '#eef2f6') => mk('group', x, y, w, h, color, { title, collapsed: false });
+  const mkLink = (from, to, label = '') => ({ id: uid(), from, to, label, style: 'bezier', arrow: 'end', color: '', width: 2.5, dash: false });
+
+  function kickoffTemplate() {
+    const items = [
+      mkGroup(-500, -170, '✅ 开始做', 310, 250, '#e9f8ef'),
+      mkNote(-470, -110, '每周一次团队同步', '#ffffff'),
+      mkNote(-260, -100, '需求文档评审', '#ffffff'),
+      mkGroup(-90, -170, '🔄 继续做', 310, 250, '#fff4cc'),
+      mkNote(-60, -110, '保持代码评审', '#ffffff'),
+      mkNote(150, -100, '及时更新文档', '#ffffff'),
+      mkGroup(320, -170, '🛑 停止做', 310, 250, '#fce7f3'),
+      mkNote(350, -110, '临时口头需求', '#ffffff'),
+      mkNote(560, -100, '重复造轮子', '#ffffff'),
+      mkTodo(380, 150, '会议行动项', [
+        { text: '确定本周目标', done: true },
+        { text: '分配责任人', done: false },
+        { text: '定好下次会议时间', done: false }
+      ], '#e7f5ff'),
+      mk('sticker', 720, -60, 150, 140, '#fce7f3', { emoji: '🚀', text: '启动！' })
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function swotTemplate() {
+    const items = [
+      mkGroup(-500, -210, '💪 优势 Strengths', 300, 240, '#e9f8ef'),
+      mkNote(-470, -150, '团队协作默契', '#ffffff'),
+      mkNote(-260, -140, '技术积累深厚', '#ffffff'),
+      mkGroup(-90, -210, '⚠️ 劣势 Weaknesses', 300, 240, '#fff4cc'),
+      mkNote(-60, -150, '市场推广不足', '#ffffff'),
+      mkNote(150, -140, '文档较分散', '#ffffff'),
+      mkGroup(-500, 60, '🌟 机会 Opportunities', 300, 240, '#e7f5ff'),
+      mkNote(-470, 120, '新市场增长', '#ffffff'),
+      mkNote(-260, 130, '政策利好', '#ffffff'),
+      mkGroup(-90, 60, '🔥 威胁 Threats', 300, 240, '#fce7f3'),
+      mkNote(-60, 120, '竞品增多', '#ffffff'),
+      mkNote(150, 130, '成本上升', '#ffffff')
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function launchTemplate() {
+    const items = [
+      mk('timeline', -520, -200, 560, 190, '#ffffff', {
+        title: '发布里程碑',
+        events: [
+          { title: '需求冻结', date: '2026-03-01', color: '#3b82f6', description: '' },
+          { title: '开发完成', date: '2026-04-15', color: '#8b5cf6', description: '' },
+          { title: '灰度测试', date: '2026-05-01', color: '#f59e0b', description: '' },
+          { title: '正式上线', date: '2026-05-20', color: '#10b981', description: '' }
+        ]
+      }),
+      mk('table', -520, 60, 340, 220, '#ffffff', {
+        title: '上线检查清单',
+        rows: [
+          [{ text: '检查项', color: '#eef2f6' }, { text: '状态', color: '#eef2f6' }],
+          [{ text: '支付流程', color: '' }, { text: '通过', color: '' }],
+          [{ text: '数据埋点', color: '' }, { text: '待测', color: '' }],
+          [{ text: '客服话术', color: '' }, { text: '进行中', color: '' }]
+        ]
+      }),
+      mkTodo(-100, 60, '上线前待办', [
+        { text: '准备发布公告', done: true },
+        { text: '回滚预案演练', done: false },
+        { text: '监控告警配置', done: false }
+      ], '#e7f5ff'),
+      mkNote(210, 60, '核心卖点：一键协作，实时同步', '#fff4cc', 240, 140)
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function researchTemplate() {
+    const items = [
+      mk('chart', -500, -200, 360, 280, '#ffffff', {
+        title: '用户满意度分布',
+        chartType: 'pie',
+        data: [
+          { label: '非常满意', value: 45, color: '#10b981' },
+          { label: '满意', value: 30, color: '#3b82f6' },
+          { label: '一般', value: 15, color: '#f59e0b' },
+          { label: '不满意', value: 10, color: '#ef4444' }
+        ]
+      }),
+      mkGroup(-80, -200, '👍 正面反馈', 300, 240, '#e9f8ef'),
+      mkNote(-50, -140, '上手很快，界面友好', '#ffffff'),
+      mkNote(160, -130, '协作功能好用', '#ffffff'),
+      mkGroup(-80, 60, '👎 负面反馈', 300, 240, '#fce7f3'),
+      mkNote(-50, 120, '移动端偶尔卡顿', '#ffffff'),
+      mkNote(160, 130, '导出格式不够多', '#ffffff'),
+      mk('table', 320, 60, 360, 240, '#ffffff', {
+        title: '用户画像',
+        rows: [
+          [{ text: '人群', color: '#eef2f6' }, { text: '占比', color: '#eef2f6' }, { text: '关注点', color: '#eef2f6' }],
+          [{ text: '学生', color: '' }, { text: '40%', color: '' }, { text: '免费够用', color: '' }],
+          [{ text: '职场人', color: '' }, { text: '45%', color: '' }, { text: '效率', color: '' }],
+          [{ text: '团队', color: '' }, { text: '15%', color: '' }, { text: '权限', color: '' }]
+        ]
+      })
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function contentTemplate() {
+    const items = [
+      mk('article', -520, -200, 340, 260, '#ffffff', { title: '选题：如何高效远程协作', body: '1. 远程协作的痛点\n2. 常用工具对比\n3. 最佳实践清单\n4. 团队案例', collapsed: false }),
+      mk('link', -520, 100, 340, 200, '#ffffff', { url: 'https://www.notion.so', host: 'notion.so', title: 'Notion — 协作知识库', description: '文档、项目、知识管理的一体化工具。', previewMode: 'info', previewStatus: 'idle' }),
+      mk('link', -80, 100, 340, 200, '#ffffff', { url: 'https://www.figma.com', host: 'figma.com', title: 'Figma — 在线设计协作', description: '团队实时协作的界面设计工具。', previewMode: 'info', previewStatus: 'idle' }),
+      mk('gallery', 340, -200, 320, 220, '#ffffff', { text: '配图素材', images: [{ url: '/images/cover.jpg', caption: '封面' }, { url: '/images/Welcome.png', caption: '欢迎图' }, { url: '/images/character.png', caption: '角色' }] }),
+      mkTodo(340, 60, '写作清单', [
+        { text: '列大纲', done: true },
+        { text: '收集资料', done: true },
+        { text: '写初稿', done: false },
+        { text: '配图排版', done: false }
+      ], '#fff4cc')
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function okrTemplate() {
+    const items = [
+      mkGroup(-520, -200, '🎯 目标1：提升用户留存', 330, 250, '#e7f5ff'),
+      mkNote(-490, -140, 'KR1：次日留存提升到 40%', '#ffffff'),
+      mkNote(-280, -130, 'KR2：周活跃提升 20%', '#ffffff'),
+      mkGroup(-90, -200, '🎯 目标2：扩大品牌影响', 330, 250, '#e9f8ef'),
+      mkNote(-60, -140, 'KR1：全网粉丝 10 万', '#ffffff'),
+      mkNote(150, -130, 'KR2：内容发布 50 篇', '#ffffff'),
+      mk('chart', -520, 90, 380, 260, '#ffffff', {
+        title: '各团队目标进度',
+        chartType: 'bar',
+        data: [
+          { label: '产品', value: 80, color: '#3b82f6' },
+          { label: '研发', value: 65, color: '#8b5cf6' },
+          { label: '市场', value: 50, color: '#f59e0b' },
+          { label: '运营', value: 70, color: '#10b981' }
+        ]
+      }),
+      mkTodo(-60, 100, '本月关键动作', [
+        { text: '完成留存实验', done: false },
+        { text: '发布品牌视频', done: false },
+        { text: '复盘数据', done: true }
+      ], '#ffffff')
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function studyTemplate() {
+    const items = [
+      mk('timeline', -520, -200, 560, 190, '#ffffff', {
+        title: '学习里程碑',
+        events: [
+          { title: '基础语法', date: '2026-06-01', color: '#3b82f6', description: '' },
+          { title: '实战项目', date: '2026-06-20', color: '#8b5cf6', description: '' },
+          { title: '进阶优化', date: '2026-07-10', color: '#f59e0b', description: '' },
+          { title: '作品集整理', date: '2026-07-30', color: '#10b981', description: '' }
+        ]
+      }),
+      mkTodo(-520, 60, '本周任务', [
+        { text: '看完第 3 章', done: true },
+        { text: '完成课后练习', done: false },
+        { text: '写学习笔记', done: false }
+      ], '#e7f5ff'),
+      mkNote(-250, 60, '要学的内容\n- 数据结构\n- 算法\n- 项目实战', '#fff4cc', 230, 150),
+      mkNote(40, 60, '学习资源\n- 官方文档\n- 视频课程\n- 开源项目', '#e9f8ef', 230, 150)
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections: [] };
+  }
+
+  function retroTemplate() {
+    const items = [
+      mkGroup(-520, -180, '😊 做得好', 310, 260, '#e9f8ef'),
+      mkNote(-490, -120, '准时交付', '#ffffff'),
+      mkNote(-280, -110, '主动沟通', '#ffffff'),
+      mkGroup(-90, -180, '🧭 待改进', 310, 260, '#fff4cc'),
+      mkNote(-60, -120, '需求变更频繁', '#ffffff'),
+      mkNote(150, -110, '会议偏多', '#ffffff'),
+      mkGroup(320, -180, '✅ 行动项', 310, 260, '#e7f5ff'),
+      mkNote(350, -120, '下周试点双周会', '#ffffff'),
+      mkNote(560, -110, '明确需求冻结时间', '#ffffff')
+    ];
+    const connections = [
+      mkLink(items[2].id, items[5].id, '改进'),
+      mkLink(items[5].id, items[8].id, '行动')
+    ];
+    return { version: 1, background: DEFAULT_CANVAS_BACKGROUND, items, connections };
+  }
+
   const templates = [
     { id: 'career', name: '事业路线图', description: '从现状、能力与机会，整理到下一步行动。', make: careerTemplate },
     {
@@ -99,7 +289,15 @@ import {
         })),
         connections: []
       })
-    }
+    },
+    { id: 'kickoff', name: '项目启动会', description: '开始/继续/停止分组，梳理会议结论与行动项。', make: kickoffTemplate },
+    { id: 'swot', name: 'SWOT 分析', description: '优势、劣势、机会、威胁四象限。', make: swotTemplate },
+    { id: 'launch', name: '产品发布计划', description: '里程碑时间轴 + 检查清单 + 待办。', make: launchTemplate },
+    { id: 'research', name: '用户调研看板', description: '满意度饼图 + 反馈分组 + 用户画像表格。', make: researchTemplate },
+    { id: 'content', name: '内容创作策划', description: '文章选题 + 参考资料 + 配图素材。', make: contentTemplate },
+    { id: 'okr', name: 'OKR 目标管理', description: '目标分组 + 关键结果 + 进度柱状图。', make: okrTemplate },
+    { id: 'study', name: '学习计划', description: '学习里程碑 + 本周任务 + 学习笔记。', make: studyTemplate },
+    { id: 'retro', name: '周会复盘', description: '做得好 / 待改进 / 行动项三栏。', make: retroTemplate }
   ];
 
   function control(label, title, action, className = '') {
