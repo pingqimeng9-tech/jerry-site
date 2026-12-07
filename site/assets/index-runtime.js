@@ -823,6 +823,11 @@ function mountVideoCard(fr,id){
   const src=document.createElement('source');src.src=v.video;src.type='video/webm';vid.appendChild(src);
   vid.addEventListener('error',()=>{if(v.poster&&!fr.querySelector('img')){const img=document.createElement('img');img.src=v.poster;img.alt='';vid.remove();fr.appendChild(img)}});
   fr.appendChild(vid);
+  // 【临时测试】下载角标：点按/右键/长按可保存视频，验证完即删
+  const dl=document.createElement('a');
+  dl.className='gc-dl';dl.href=v.video;dl.download=(id||'demo')+'.webm';dl.textContent='⭳';dl.title='临时下载视频（测试用）';
+  dl.addEventListener('click',e=>e.stopPropagation());
+  fr.appendChild(dl);
 }
 function buildGal(){
   gal.innerHTML=`<div class="gal-inner"><div class="gal-head" data-module="gallery-heading"><h1>Templates</h1><p>${TPL.length} 个模板，每张卡都在实时运行。点开可以玩、调参数，并复制提示词、HTML、TSX。前 12 个复刻自 carterogunsola.com/lab，其余为原创实现（灵感来自 Design Spells、Skillry 等）。</p></div>
