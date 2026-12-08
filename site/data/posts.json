@@ -1,6 +1,114 @@
 {
   "posts": [
     {
+      "id": "2026128_mxe7as1h",
+      "views": 0,
+      "createdAt": "2026-12-08 04:30:13",
+      "slug": "2026-12-8",
+      "title": "2026/12/8",
+      "category": "每日任务",
+      "excerpt": "",
+      "cover": "写下一个小目标",
+      "tags": [],
+      "mood": "",
+      "format": "canvas",
+      "canvasData": {
+        "version": 1,
+        "background": "#f7f7f3",
+        "grid": {
+          "style": "dots",
+          "size": 24
+        },
+        "theme": "light",
+        "items": [
+          {
+            "id": "board-mxe70hih-sbiyax",
+            "type": "todo",
+            "x": 483.4313650692211,
+            "y": -83.23529411764706,
+            "width": 240,
+            "height": 230,
+            "color": "#ffffff",
+            "text": "think level1\n\n2026/12/8",
+            "tasks": [
+              {
+                "text": "welcome听课做听力",
+                "done": false
+              },
+              {
+                "text": "welcome写课后文章",
+                "done": false
+              },
+              {
+                "text": "welcome练习册找听力",
+                "done": false
+              }
+            ],
+            "z": 0,
+            "locked": false,
+            "hidden": false,
+            "rotation": 0
+          },
+          {
+            "id": "board-mxe7576k-e7tkhk",
+            "type": "todo",
+            "x": 481.3443952789697,
+            "y": 131.09079283887468,
+            "width": 240,
+            "height": 204,
+            "color": "#fff4cc",
+            "text": "German\n\n2026/12/8",
+            "tasks": [
+              {
+                "text": "读pron笔记",
+                "done": false
+              },
+              {
+                "text": "",
+                "done": false
+              }
+            ]
+          },
+          {
+            "id": "board-mxe787p4-yf6ezm",
+            "type": "sticker",
+            "x": 561.6487696420812,
+            "y": 124.83720503316815,
+            "width": 150,
+            "height": 140,
+            "color": "#e7f5ff",
+            "assetId": "puffy-cloud",
+            "scale": 1,
+            "rotation": 0,
+            "text": "",
+            "emoji": "✨"
+          },
+          {
+            "id": "board-mxe78gyf-uitiss",
+            "type": "sticker",
+            "x": 554.6342591971083,
+            "y": -83.9164358465873,
+            "width": 150,
+            "height": 140,
+            "color": "#e9f8ef",
+            "assetId": "little-star",
+            "scale": 1,
+            "rotation": 0,
+            "text": "",
+            "emoji": "✨"
+          }
+        ],
+        "connections": []
+      },
+      "markdown": "",
+      "annotations": [],
+      "status": "published",
+      "date": "2026-12-08",
+      "updatedAt": "2026-12-08 04:30:13",
+      "syncedAt": "",
+      "thumb": "找一个人聊聊"
+    },
+    {
       "id": "xmind_immersive_showcase_20261204",
       "slug": "xmind-features-demo",
       "title": "XMind 在线功能演示：模板、主题与全屏编辑",
